@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>サマ逃走中 進行ボード</title>
+<meta name="claude:search" content="京都の街を舞台にしたチーム戦の逃走中イベントの進行ボード。大きな残り時間のタイマー、チームごとの得点と逃走中・確保中の状態、速報、ミッションの時刻表、ルールの要点を1画面で見られる。本部はログインしてタイマー、確保と復活、ミッション得点を操作する。黒を基調に、赤く光るデジタルの残り時間、黄色と黒の警告のしま模様、監視モニターのような暗い地図で、緊張感のあるゲーム番組風の見た目。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&family=Shippori+Mincho+B1:wght@700;800&family=Dela+Gothic+One&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* 進行ボード（Firebase版）
+   参加者：URLを開くだけで、残り時間・順位・速報がリアルタイムに更新される
+   本部：URLの最後に #honbu を付けて開き、ログインすると操作できる */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#14110d);--ink:light-dark(#16130f,#f1ebdf);--mute:light-dark(#6b6358,#a59c8e);--line:light-dark(#ddd3c2,#332d25);--card:light-dark(#fffdf8,#1d1914);--shu:#d63a22;--shu2:light-dark(#fbe3dc,#3a1d16);--matsu:light-dark(#2f5d50,#7fb3a2)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Shippori Mincho B1",serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:16px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--shu);outline-offset:2px}
+.note{color:var(--mute);font-size:13px;margin-top:10px}
+.banner{background:#c08a1e;color:#16130f;padding:10px max(5vw,16px);font-size:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="banner" id="banner" hidden></div>
+<style>
+.sbar{position:sticky;top:0;z-index:15;background:#16130f;color:#f6f1e7;border-bottom:1px solid #3d352b}
+.sbar .in{max-width:1240px;margin:0 auto;padding:8px max(5vw,16px);display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.sbar .rt{font-weight:900;font-size:22px}
+.sbar .rt.low{color:#ff9b85}
+.sbar .ch{font-size:14px;background:#2a241d;border-radius:99px;padding:2px 12px;white-space:nowrap}
+.sbar .ch b{font-size:16px}
+.sbar .nx{font-size:14px;color:#c9bfae;flex:1 1 220px}
+.sbar .snd{min-height:36px;padding:0 12px;background:#2a241d;color:#f6f1e7;border-color:#3d352b;font-size:14px}
+.sbar.alarm{background:var(--shu);animation:alarm 1.2s steps(2,end) infinite}
+.sbar.alarm .nx{color:#fff;font-weight:700;font-size:16px}
+.sbar.alarm .ch,.sbar.alarm .snd{background:rgba(0,0,0,.28);border-color:transparent}
+@keyframes alarm{50%{background:#8f1d0e}}
+@media(max-width:600px){.sbar .in{gap:4px 6px;padding:6px 12px}.sbar .rt{font-size:18px}.sbar .ch{font-size:12px;padding:1px 8px}.sbar .ch b{font-size:13px}.sbar .nx{font-size:13px;flex-basis:100%;order:9}.sbar.alarm .nx{font-size:14px}.sbar .snd{min-height:30px;font-size:12px;padding:0 8px}}
+.alert{position:fixed;inset:0;z-index:25;display:grid;place-items:center;padding:16px;background:rgba(22,19,15,.72)}
+.alert>div{background:var(--shu);color:#fff;border-radius:16px;padding:clamp(20px,4vw,40px);max-width:560px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:pop .35s ease-out}
+.alert .al{font-size:15px;font-weight:700;opacity:.9}
+.alert h3{font-family:"Shippori Mincho B1",serif;font-size:clamp(28px,5vw,44px);line-height:1.15;margin:8px 0 12px}
+.alert .ad{font-size:17px;line-height:1.6}
+.alert .acd{font-size:clamp(40px,9vw,72px);font-weight:900;margin:12px 0 4px}
+.alert button{background:#fff;color:var(--shu);border:0;font-weight:700;margin-top:12px;padding:0 28px}
+@keyframes pop{from{transform:scale(.92);opacity:0}}
+</style>
+<div class="sbar" id="sbar"><div class="in">
+  <span class="rt num" id="sbRemain">残り --:--</span>
+  <span class="ch">ハンター <b class="num" id="sbHunt">–</b>人</span>
+  <span class="ch">逃走中 <b class="num" id="sbFree">–</b></span>
+  <span class="ch">確保中 <b class="num" id="sbCaught">–</b></span>
+  <span class="ch" id="sbRevW" hidden>次の位置公開 <b class="num" id="sbRev"></b></span>
+  <span class="ch" id="sbRideW" hidden>乗車券 <b class="num" id="sbRide"></b>枚</span>
+  <span class="nx" id="sbNext">準備中</span>
+  <button class="snd" id="sndBtn" type="button" aria-pressed="false">音：オフ</button>
+</div></div>
+<style>
+/* 全画面のエフェクト（操作のじゃまをしないよう、タップは下に通す） */
+.fx{position:fixed;inset:0;z-index:30;pointer-events:none;display:grid;place-items:center;overflow:hidden;text-align:center;color:#fff}
+.fx .wash{position:absolute;inset:0;animation:wash 2.8s ease-out forwards}
+.fx .big{position:relative;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:clamp(56px,16vw,150px);line-height:1;text-shadow:0 6px 30px rgba(0,0,0,.45)}
+.fx .sub{position:relative;font-weight:900;font-size:clamp(20px,5vw,40px);margin-top:14px;text-shadow:0 3px 14px rgba(0,0,0,.6)}
+.fx .det{position:relative;font-weight:700;font-size:clamp(15px,3.6vw,22px);margin-top:8px;text-shadow:0 2px 10px rgba(0,0,0,.6);max-width:90vw}
+.fx .fxb{position:relative;display:grid;justify-items:center;animation:popin .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes wash{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@keyframes popin{from{transform:scale(.4);opacity:0}}
+@keyframes fade{to{opacity:0}}
+.fx.out{animation:fade .4s forwards}
+/* ミッション発動：赤い警告のしま模様 */
+.fx-mission .wash{background:repeating-linear-gradient(135deg,#d63a22 0 40px,#7a160b 40px 80px);background-size:113px 113px;animation:wash 2.8s ease-out forwards,stripes .6s linear infinite}
+@keyframes stripes{to{background-position:113px 0}}
+.fx-mission .big{font-size:clamp(44px,12vw,110px);animation:blink .5s steps(2,end) 4}
+@keyframes blink{50%{opacity:.25}}
+/* 確保：朱色のはんこ */
+.fx-capture .wash{background:radial-gradient(circle,rgba(214,58,34,.55),rgba(22,19,15,.88))}
+.fx-capture .stamp{position:relative;width:min(62vw,300px);aspect-ratio:1;border:12px solid #ff5a3c;border-radius:50%;display:grid;place-items:center;color:#ff5a3c;font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:clamp(64px,18vw,130px);background:rgba(255,255,255,.06);animation:stamp .45s cubic-bezier(.3,1.5,.5,1) both;transform:rotate(-12deg)}
+@keyframes stamp{from{transform:scale(3) rotate(-30deg);opacity:0}to{transform:scale(1) rotate(-12deg);opacity:1}}
+.fx-capture.mine .wash{background:radial-gradient(circle,rgba(214,58,34,.85),rgba(90,10,5,.95))}
+/* 復活：緑の光 */
+.fx-revive .wash{background:radial-gradient(circle,rgba(127,179,162,.9),rgba(47,93,80,.92))}
+.fx-revive .ring,.fx-reveal .ring{position:absolute;left:50%;top:50%;width:40vmin;height:40vmin;margin:-20vmin 0 0 -20vmin;border-radius:50%;border:6px solid rgba(255,255,255,.8);animation:ring 1.4s ease-out infinite}
+.fx-revive .ring:nth-child(2),.fx-reveal .ring:nth-child(2){animation-delay:.45s}
+@keyframes ring{from{transform:scale(.2);opacity:1}to{transform:scale(2.6);opacity:0}}
+/* ハンター放出：暗転とサングラスの列 */
+.fx-hunter .wash{background:#000;animation:wash 3.2s ease-out forwards,flicker .18s steps(2,end) 6}
+@keyframes flicker{50%{background:#2a0000}}
+.fx-hunter .hrow{position:relative;display:flex;gap:2vw;margin-bottom:18px}
+.fx-hunter .hrow svg{width:min(14vw,72px);height:auto;animation:march .7s ease-out both}
+@keyframes march{from{transform:translateY(40px);opacity:0}}
+/* ミッション成功：金色と紙吹雪 */
+.fx-clear .wash{background:radial-gradient(circle,rgba(255,214,102,.95),rgba(192,138,30,.95))}
+.fx-clear .big,.fx-end .big{color:#fff}
+.conf{position:absolute;top:-5vh;width:10px;height:16px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(115vh) rotate(720deg)}}
+/* ミッション失敗：灰色でゆれる */
+.fx-fail .wash{background:rgba(40,36,32,.92)}
+.fx-fail .fxb{animation:popin .4s both,shake .5s .4s 2}
+@keyframes shake{25%{transform:translateX(-14px)}75%{transform:translateX(14px)}}
+/* 乗車券：切符が飛んでくる */
+.fx-ticket .wash{background:rgba(59,91,165,.9)}
+.fx-ticket .tk{position:relative;background:#f6f1e7;color:#16130f;border-radius:10px;padding:18px 34px;font-weight:900;font-size:clamp(28px,8vw,56px);border-left:10px dashed #3b5ba5;box-shadow:0 10px 40px rgba(0,0,0,.4);animation:fly .6s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes fly{from{transform:translateX(-120vw) rotate(-20deg)}to{transform:rotate(-4deg)}}
+/* 位置公開：レーダー */
+.fx-reveal .wash{background:radial-gradient(circle,rgba(192,138,30,.9),rgba(22,19,15,.92))}
+/* 開始・終了 */
+.fx-start .wash{background:linear-gradient(135deg,rgba(214,58,34,.95),rgba(22,19,15,.95))}
+.fx-end .wash{background:linear-gradient(135deg,rgba(22,19,15,.95),rgba(47,93,80,.95))}
+</style>
+<div class="fx" id="fx" hidden></div>
+<div class="alert" id="alert" hidden><div role="alertdialog" aria-live="assertive" aria-labelledby="alTitle">
+  <div class="al" id="alLabel">ミッション発動</div>
+  <h3 id="alTitle"></h3>
+  <div class="ad" id="alBody"></div>
+  <div class="acd num" id="alCd"></div>
+  <button id="alClose" type="button">確認した</button>
+</div></div>
+
+<style>
+.hero{background:#16130f;color:#f6f1e7;border-bottom:6px solid var(--shu)}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 24px}
+.top h1{font-size:clamp(26px,3.4vw,40px)}
+.tag{color:#c9bfae;font-size:14px}
+.clock{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end;margin-top:20px}
+.big{font-weight:900;font-size:clamp(72px,15vw,184px);line-height:.9;letter-spacing:-.02em}
+.lbl{font-size:14px;color:#c9bfae}
+.state{display:inline-block;margin-top:10px;padding:2px 12px;border-radius:99px;background:#2a241d;font-size:14px}
+.state.run{background:var(--shu);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{border-top:1px solid #3d352b;padding-top:8px}.stat b{display:block;font-size:clamp(28px,4vw,44px);line-height:1.1}
+.now{grid-column:1/-1;background:#241e18;border-left:4px solid var(--shu);padding:12px 14px;border-radius:4px}
+.now b{font-size:20px;display:block}
+.bar{height:10px;background:#2a241d;border-radius:99px;margin-top:22px;overflow:hidden;position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--shu);width:0;transition:width .5s}
+.ticks{position:relative;height:22px;font-size:12px;color:#c9bfae}
+.ticks span{position:absolute;transform:translateX(-50%);top:4px}
+@media(max-width:600px){.clock{grid-template-columns:minmax(0,1fr)}.ticks span:nth-child(even){display:none}}
+</style>
+<header class="band hero">
+  <div class="wrap">
+    <div class="top"><h1>サマ逃走中 in 京都</h1><span class="tag" id="sync">接続中…</span></div>
+    <div class="clock">
+      <div>
+        <div class="lbl">残り時間</div>
+        <div class="big num" id="remain">90:00</div>
+        <span class="state" id="state">準備中</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="lbl">逃走中のチーム</span><b class="num" id="alive">– / –</b></div>
+        <div class="stat"><span class="lbl">ハンター</span><b class="num" id="hunters">–</b></div>
+        <div class="now" id="now"><span class="lbl">発動中のミッション</span><b>まだありません</b></div>
+      </div>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="ticks" id="ticks"></div>
+  </div>
+</header>
+
+<style>
+.mine{background:var(--card);border-bottom:1px solid var(--line)}
+.mycard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 24px;align-items:center}
+.mycard h2{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mystat{font-size:clamp(22px,3vw,30px);font-weight:900}
+.mymeta{color:var(--mute);font-size:15px}
+.revive{grid-column:1/-1;border:2px solid var(--shu);background:var(--shu2);border-radius:10px;padding:14px 16px}
+.revive b{display:block;color:var(--shu);margin-bottom:4px}
+.hl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
+.hl li{border:2px solid var(--matsu);border-radius:12px;padding:14px 16px;background:var(--card);display:grid;gap:6px}
+.hl li.caught{border-color:var(--line);opacity:.6}.hl li.safe{border-color:#c08a1e}
+.hl .hn{font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
+.hl .ok{font-size:18px;font-weight:900;color:var(--matsu)}
+.hl li.caught .ok{color:var(--mute)}.hl li.safe .ok{color:#a8740f}
+</style>
+<section class="band mine" id="mine" hidden>
+  <div class="wrap mycard" id="mycard"><p style="margin:0">チームの情報を読み込んでいます。本部がゲームのデータを作成すると表示されます。</p></div>
+</section>
+<section class="band" id="resSec" hidden style="padding-bottom:0">
+  <div class="wrap">
+    <h2>救出</h2>
+    <div id="resDyn"></div>
+    <div class="capform" id="sosForm" hidden>
+      <h3>救助を呼ぶ</h3>
+      <p class="note" style="margin:0">逃げている全チームに「助けて」と知らせます。助けに来たチームと合流して、救出ミッションの写真を撮ってもらうと、すぐに復活できます。</p>
+      <label>今いる場所（目印になる名前）<input id="sosPlace" maxlength="40" placeholder="例：四条大橋の東のたもと"></label>
+      <label class="chk"><input type="checkbox" id="sosGeo" checked> 今の場所を、逃げる人の地図に表示する</label>
+      <button id="sosBtn" class="primary" type="button">救助を呼ぶ</button>
+      <div class="err" id="sosMsg"></div>
+    </div>
+    <div class="capform" id="resForm" hidden>
+      <h3>救出の写真を送る</h3>
+      <label>救出するチーム<select id="resTeam"></select></label>
+      <p class="note" id="resPose" style="margin:0"></p>
+      <label class="filebtn" id="resPick">写真を撮る（または選ぶ）<input type="file" id="resFile" accept="image/*" capture="environment"></label>
+      <img id="resPrev" alt="送る写真のプレビュー" hidden style="max-width:100%;max-height:320px;border-radius:8px;justify-self:start">
+      <button id="resSend" class="primary" type="button" disabled>本部に送る</button>
+      <div class="err" id="resMsg"></div>
+    </div>
+  </div>
+</section>
+<style>
+.rlist{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.rlist li{border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card);display:grid;gap:4px}
+.rlist li.ok{border-color:var(--matsu)}
+.rlist b{font-size:16px}
+.rlist .why{font-size:13px;color:var(--mute)}
+.smk{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:#3b5ba5;color:#fff;font-weight:700;font-size:12px;line-height:1.3;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
+.smk::after{content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-top-color:#3b5ba5;border-bottom:0}
+</style>
+<section class="band" id="hunterView" hidden style="padding-bottom:0">
+  <div class="wrap">
+    <h2>ハンター用：確保できるチーム</h2>
+    <ul class="hl" id="hl"></ul>
+    <p class="note">確保できるのは「確保OK」のチームだけです。乗り物の中・駅・バス停にいるチームは確保しません。撮影は立ち止まってから。</p>
+    <div class="capform" id="capForm" hidden>
+      <h3>確保を報告する</h3>
+      <p class="note" style="margin:0">ビブスの番号が読める写真を撮って、確保したチームを選んで送ってください。本部が写真を確認して承認すると、全員に「確保」が知らされます。</p>
+      <label>確保したチーム<select id="capTeam"></select></label>
+      <label class="filebtn" id="capPick">写真を撮る（または選ぶ）<input type="file" id="capFile" accept="image/*" capture="environment"></label>
+      <img id="capPrev" alt="送る写真のプレビュー" hidden>
+      <label>ひとこと（任意）<input id="capNote" maxlength="60" placeholder="例：四条河原町の交差点で"></label>
+      <button id="capSend" class="primary" type="button" disabled>本部に送る</button>
+      <div class="err" id="capMsg"></div>
+      <h3 style="margin-top:8px">送った報告</h3>
+      <ul class="caplist" id="myCaps"><li class="note">まだ報告はありません</li></ul>
+    </div>
+  </div>
+</section>
+<style>
+.capform{margin-top:16px;border:2px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card);display:grid;gap:10px}
+.capform h3{margin:0;font-size:18px}
+.capform label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.capform select,.capform input[type=text],.capform input:not([type]){min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.filebtn{display:flex!important;align-items:center;justify-content:center;min-height:52px;border:2px dashed var(--shu);border-radius:10px;color:var(--shu)!important;font-weight:700;font-size:16px!important;cursor:pointer;position:relative}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#capPrev{max-width:100%;max-height:320px;border-radius:8px;justify-self:start}
+.caplist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.caplist li{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)}
+.caplist img{width:64px;height:64px;object-fit:cover;border-radius:6px;flex:none;cursor:zoom-in}
+.caplist .ci{display:grid;gap:2px;flex:1 1 auto;font-size:14px}
+.cs{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;justify-self:start;white-space:nowrap}
+.cs.pending{background:#c08a1e;color:#16130f}.cs.ok{background:var(--matsu);color:#fff}.cs.ng{background:var(--mute);color:#fff}
+.lightbox{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:16px;cursor:zoom-out}
+.lightbox img{max-width:100%;max-height:90vh;border-radius:8px}
+</style>
+<style>
+#map{height:min(70vh,520px);border-radius:12px;border:1px solid var(--line);background:#e8e2d6;margin-top:12px;z-index:0}
+.loclist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.loclist li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.loclist .age{color:var(--mute);font-size:14px}
+.loclist a{color:var(--shu);font-weight:700}
+.rchip{font-size:13px;font-weight:700;padding:1px 10px;border-radius:99px;white-space:nowrap;border:1px solid var(--line)}
+.rchip.due{background:#c08a1e;color:#16130f;border-color:#c08a1e}.rchip.late{background:var(--shu);color:#fff;border-color:var(--shu)}
+.hlogin{display:grid;gap:10px;max-width:360px;margin-top:12px}
+.hlogin input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px;font:inherit;font-size:16px}
+.locbox{grid-column:1/-1;border:2px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:8px}
+.locbox.due{border-color:#c08a1e;background:light-dark(#fbf0d9,#3a2e14)}.locbox.late{border-color:var(--shu);background:var(--shu2)}
+.locbox b{font-size:18px}
+</style>
+<section class="band" id="mapSec" hidden style="padding-bottom:0">
+  <div class="wrap">
+    <h2>位置マップ</h2>
+    <p class="note" id="mapNote" style="margin:0">各チームが最後に公開した位置です。本部とハンターだけが見られます。</p>
+    <form class="hlogin" id="hLogin" hidden>
+      <input type="email" id="hEmail" placeholder="ハンター用のメールアドレス" autocomplete="username" required>
+      <input type="password" id="hPw" placeholder="パスワード" autocomplete="current-password" required>
+      <button class="primary" type="submit">ログインして地図を見る</button>
+      <div class="err" id="hErr"></div>
+    </form>
+    <div id="mapWrap" hidden>
+      <div id="map"></div>
+      <ul class="loclist" id="locList"></ul>
+      <div class="ctrl" id="hOut" style="margin-top:8px"><button id="hLogout" type="button">ログアウト</button></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.feed{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.feed li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+.feed li:first-child{border-color:var(--shu)}
+.feed .tm{font-weight:700;color:var(--shu)}
+</style>
+<section class="band" style="padding-bottom:0">
+  <div class="wrap">
+    <h2>速報</h2>
+    <ol class="feed" id="feed"><li><span class="tm">–</span><span>まだお知らせはありません</span></li></ol>
+  </div>
+</section>
+
+<style>
+#pmap{height:min(60vh,460px);border-radius:12px;border:1px solid var(--line);background:#e8e2d6;z-index:0}
+.dmk{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:var(--shu);color:#fff;font-weight:700;font-size:12px;line-height:1.3;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
+.dmk::after{content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--shu);border-bottom:0}
+.dmk-wrap{width:0;height:0}
+.dlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.dlist li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;border:2px solid var(--shu);border-radius:10px;padding:10px 14px;background:var(--shu2)}
+.dlist b{font-size:16px}.dlist a{color:var(--shu);font-weight:700}
+</style>
+<section class="band" id="pSec" hidden style="padding-bottom:0">
+  <div class="wrap">
+    <h2>マップ</h2>
+    <p class="note" style="margin:0 0 8px">ミッションの目的地と、あなたの現在地を表示します。この地図の現在地は、あなたのスマホの中だけで表示され、誰にも送られません。</p>
+    <div class="ctrl" style="margin:0 0 8px"><button id="meBtn" class="primary" type="button">現在地を表示する</button><button id="fitBtn" type="button">全体を表示</button></div>
+    <div id="pmap"></div>
+    <ul class="dlist" id="destList"></ul>
+    <p class="note" id="meMsg" style="margin:6px 0 0"></p>
+  </div>
+</section>
+<style>
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.pos{font-family:"Shippori Mincho B1",serif;font-size:26px;font-weight:800;text-align:center}
+.row:first-child .pos{color:var(--shu)}
+.tn{font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.chip{font-size:13px;font-weight:700;padding:1px 10px;border-radius:99px;background:var(--matsu);color:#fff;white-space:nowrap}
+.chip.caught{background:var(--shu)}.chip.safe{background:#c08a1e;color:#16130f}
+.row.caught{background:var(--shu2);border-color:var(--shu)}
+.meter{height:6px;background:var(--line);border-radius:99px;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--shu)}
+.pt{text-align:right}.pt b{font-size:24px;display:block;line-height:1.1}.pt small{color:var(--mute);font-size:13px}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h2>チーム順位</h2>
+    <ol class="rank" id="rank"></ol>
+    <p class="note">得点＝生存ポイント（逃走中のチームに1分50pt、確保中は止まる）＋ミッションポイント。</p>
+  </div>
+</section>
+
+<style>
+.alt{background:light-dark(#efe7d8,#1a1612)}
+.sched{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.sched li{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
+.t{font-weight:900;font-size:24px;line-height:1.1}
+.mt{font-weight:700}.md{color:var(--mute);font-size:15px}
+.badge{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.badge.on{background:var(--shu);color:#fff;border-color:var(--shu)}
+.badge.done{color:var(--mute)}
+.sched li.on{background:var(--shu2);margin:0 -12px;padding-inline:12px}
+@media(max-width:600px){.sched li{grid-template-columns:64px minmax(0,1fr)}.sched .badge{grid-column:2;justify-self:start}}
+</style>
+<section class="band alt">
+  <div class="wrap">
+    <h2>ミッション時刻表</h2>
+    <ol class="sched" id="sched"></ol>
+    <p class="note">時刻はゲーム開始からの経過時間です。ミッションの詳しい内容はLINEで発表します。</p>
+  </div>
+</section>
+
+<style>
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.rule h3{margin:0 0 6px;font-size:18px}
+.rule ul{margin:0;padding-left:1.2em}.rule li{margin:4px 0}
+.rule.warn{border-color:var(--shu)}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h2>ルールの要点</h2>
+    <div class="rules">
+      <div class="rule warn"><h3>走らない・交通ルールを守る</h3><ul><li>走ったら、その場で確保</li><li>信号無視・無理な横断も同じ扱い</li><li>歩きながらスマホを使わない</li></ul></div>
+      <div class="rule"><h3>確保は写真で</h3><ul><li>チームの誰か1人のビブスの番号が読める写真を撮られたら、チームごと確保</li><li>本部が判定して、このページとLINEで発表</li><li>復活してから5分間は確保されない（保護時間）</li></ul></div>
+      <div class="rule"><h3>確保されたら</h3><ul><li>生存ポイントが止まり、ミッションのポイントももらえない</li><li>本部からリーダーに届く復活ミッションをクリアすると復活</li><li>M4「救出作戦」で他のチームに助けてもらうこともできる</li></ul></div>
+      <div class="rule"><h3>入らない場所</h3><ul><li>寺社の境内、お店の中、駅の構内に隠れない</li><li>乗り物の中・駅・バス停では確保なし</li><li>観光客に協力を頼まない</li></ul></div>
+      <div class="rule"><h3>バス・地下鉄</h3><ul><li>乗れる回数は本部が決めたルールに従う（ミッションの報酬で増える）</li><li>乗る前に停留所か駅名の写真を提出</li><li>混んでいたら次の便を待つ</li></ul></div>
+      <div class="rule"><h3>困ったとき</h3><ul><li>ケガ・体調不良はすぐ本部へ連絡</li><li>モバイルバッテリーを必ず持つ</li><li>写真はイベント後に削除し、SNSに載せない</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.admin{border-top:6px solid var(--matsu)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.primary{background:var(--shu);color:#fff;border-color:var(--shu);font-weight:700}
+.login{display:grid;gap:10px;max-width:360px}
+.login input,.tbl input,.set input,.set textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px;font:inherit;font-size:16px}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.tbl th{font-size:13px;color:var(--mute);font-weight:400}
+.tbl input[type=number]{width:80px}
+.rv{font-size:13px;color:var(--mute);max-width:260px}
+.mini{display:flex;gap:4px;flex-wrap:wrap}.mini button{padding:0 10px}
+.msgbox{margin-top:16px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px;background:var(--card)}
+.msgbox select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;max-width:100%}
+.tpick{display:flex;flex-wrap:wrap;gap:6px}
+.tpick label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:4px 12px;min-height:40px;font-size:14px;cursor:pointer;background:var(--bg)}
+.tpick input{width:18px;height:18px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:36px}.chk input{width:20px;height:20px}
+.feed .to{font-size:12px;font-weight:700;color:#fff;background:var(--matsu);border-radius:99px;padding:1px 8px;margin-right:6px;white-space:nowrap}
+.feed .to.h{background:#3b5ba5}.feed li.hq{border-color:var(--matsu);background:light-dark(#eef5f1,#17241f)}
+.msg{display:flex;gap:8px;flex-wrap:wrap;margin-top:0}.msg input{flex:1 1 240px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+.err{color:var(--shu);font-size:14px;min-height:1.4em}
+.capq{border-color:#c08a1e!important}
+.capq .caplist img{width:120px;height:120px}
+.capq .acts{display:flex;flex-wrap:wrap;gap:6px}
+.capq select{min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.judge{border:2px solid var(--shu);border-radius:12px;padding:12px 14px;display:grid;gap:10px;background:var(--card);margin-bottom:12px}
+.jhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.jhead b{font-size:18px}
+.jhead select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;max-width:100%}
+.jtime{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.jtime .tag{font-size:14px;font-weight:700;margin-right:4px}.jtime button{min-height:40px;padding:0 12px}
+.jrows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:8px}
+.jrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.jrow .jn{flex:1 1 100%;font-weight:700;display:flex;gap:6px;align-items:center}
+.jrow button{min-height:40px;padding:0 12px}
+.jrow button.on-s{background:var(--matsu);color:#fff;border-color:var(--matsu)}.jrow button.on-f{background:var(--shu);color:#fff;border-color:var(--shu)}
+.mcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;background:var(--bg)}
+.mline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px;align-items:end}
+.mline label{display:grid;gap:2px;font-size:12px;color:var(--mute)}
+.mline.wide{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto}
+.mline .chk{font-size:13px;color:var(--ink)}
+.mline .tag{font-size:13px;font-weight:700;align-self:center}
+.mlist{display:grid;gap:10px}
+@media(max-width:600px){.mline.wide{grid-template-columns:minmax(0,1fr)}}
+.undo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.box{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
+.box summary{cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center}
+.set{display:grid;gap:14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.set label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.set textarea{min-height:160px;line-height:1.5}
+.links{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.links li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.links code{font-size:13px;background:var(--bg);padding:4px 8px;border-radius:6px;flex:1 1 220px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:16px;z-index:10}
+.dlg.show{display:grid}.dlg>div{background:var(--card);border-radius:12px;padding:20px;max-width:380px;width:100%}
+.dlg p{margin:0 0 16px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em}.rv{max-width:none}}
+</style>
+<section class="band admin" id="admin" hidden>
+  <div class="wrap">
+    <h2>本部モード</h2>
+    <form class="login" id="loginForm">
+      <input type="email" id="email" placeholder="本部用のメールアドレス" autocomplete="username" required>
+      <input type="password" id="pw" placeholder="パスワード" autocomplete="current-password" required>
+      <button class="primary" type="submit">ログイン</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+    <div id="panel" hidden>
+      <p class="note" id="who"></p>
+      <div id="initBox" hidden><button class="primary" id="initBtn">ゲームのデータを作成する</button></div>
+      <div class="ctrl">
+        <button class="primary" id="startBtn">スタート</button>
+        <button id="minus">残り −1分</button><button id="plus">残り ＋1分</button>
+        <button id="hDown">ハンター −1</button><button id="hUp">ハンター ＋1</button>
+        <button id="revealBtn" hidden>順位を全員に公開</button>
+      </div>
+      <div class="judge capq" id="capQ" hidden>
+        <div class="jhead"><b>確保の報告</b><span class="rchip" id="capCount"></span></div>
+        <ul class="caplist" id="capList"></ul>
+        <div class="err" id="capErr"></div>
+      </div>
+      <div class="judge capq" id="resQ" hidden>
+        <div class="jhead"><b>救出の報告</b><span class="rchip" id="resCount"></span></div>
+        <ul class="caplist" id="resList"></ul>
+        <div class="err" id="resErr"></div>
+      </div>
+      <div class="judge" id="judge" hidden>
+        <div class="jhead"><b>ミッションの判定</b><select id="jSel" aria-label="判定するミッション"></select></div>
+        <p class="note" id="jInfo" style="margin:0"></p>
+        <div class="jtime" id="jTime"></div>
+        <div class="jrows" id="jRows"></div>
+        <div class="ctrl" style="margin:0"><button id="jFinal" class="primary">今すぐ確定して反映</button></div>
+      </div>
+      <div class="undo" id="undoBox" hidden><span>直前の操作：<b id="undoLabel"></b></span><button id="undoBtn">取り消す</button></div>
+      <table class="tbl stack" style="margin-top:12px">
+        <thead><tr><th>チーム名</th><th>状態</th><th>確保・復活</th><th>復活ミッション</th><th>位置公開</th><th>乗車券</th><th>ミッション得点</th></tr></thead>
+        <tbody id="admBody"></tbody>
+      </table>
+      <div class="msgbox">
+        <b>メッセージを送る</b>
+        <div class="msg">
+          <select id="msgTo" aria-label="送り先"></select>
+          <input id="msgIn" placeholder="本部からのメッセージ（100文字まで）" maxlength="100">
+          <button id="msgBtn" class="primary">送信</button>
+        </div>
+        <div class="tpick" id="msgTeams" hidden></div>
+        <label class="chk"><input type="checkbox" id="msgAlert"> 警報として画面の真ん中に大きく表示する（音が鳴る設定の人は音も鳴る）</label>
+        <p class="note" style="margin:0">全員あては全員の「速報」に、逃げる人あてはハンター用ページ以外に、チームあては選んだチームのチーム別ページに、ハンターあてはハンター用ページにだけ表示されます。</p>
+      </div>
+      <div class="err" id="opErr"></div>
+
+      <details class="box">
+        <summary>ゲームの設定</summary>
+        <div class="set" id="setForm">
+          <div class="fields">
+            <label>試合時間（分）<input type="number" id="cGame" min="10" max="240"></label>
+            <label>生存ポイント（1分あたり）<input type="number" id="cRate" min="0" max="1000"></label>
+            <label>復活後の保護時間（分）<input type="number" id="cProt" min="0" max="30"></label>
+            <label>最後の何分は順位を隠すか（0で隠さない）<input type="number" id="cHide" min="0" max="60"></label>
+            <label>チーム数（開始前のみ変更可）<input type="number" id="cTeams" min="2" max="12"></label>
+            <label>位置公開の間隔の初期値（分）<input type="number" id="cRevMin" min="5" max="120"></label>
+            <label>位置を送るまでの猶予（分）<input type="number" id="cGrace" min="1" max="15"></label>
+            <label>最初に配る乗車券（枚）<input type="number" id="cRides" min="0" max="20"></label>
+            <label>乗車の上限（回・0で上限なし）<input type="number" id="cRideMax" min="0" max="50"></label>
+          </div>
+          <div>
+            <p class="note" style="margin:0 0 6px">ミッション：成功・失敗したときの効果を入れておくと、制限時間が終わったときに自動で反映されます（空欄や0は「効果なし」）。</p>
+            <div class="mlist" id="mBody"></div>
+            <button id="mAdd" type="button" style="margin-top:8px">ミッションを追加</button>
+          </div>
+          <div class="fields">
+            <label>最低確保時間：確保1回目（分）<input type="number" id="cLock1" min="0" max="30"></label>
+            <label>最低確保時間：2回目（分）<input type="number" id="cLock2" min="0" max="30"></label>
+            <label>最低確保時間：3回目以降（分）<input type="number" id="cLock3" min="0" max="30"></label>
+            <label>自動で復活するまで（分・0でなし）<input type="number" id="cAuto" min="0" max="60"></label>
+            <label>救出したチームのポイント<input type="number" id="cResPts" min="0" max="2000"></label>
+            <label>確保から救出できるまで（分）<input type="number" id="cResLock" min="0" max="30"></label>
+            <label>1チームが救出できる間隔（分）<input type="number" id="cResCool" min="0" max="120"></label>
+          </div>
+          <label>復活ミッション：確保1回目（1行に1つ。まだ出していないものから自動で割り当てます）<textarea id="cRev"></textarea></label>
+          <label>復活ミッション：確保2回目<textarea id="cRev2"></textarea></label>
+          <label>復活ミッション：確保3回目以降<textarea id="cRev3"></textarea></label>
+          <label>救出ミッション（1行に1つ。ポーズに限らず自由に書けます。確保されたチームごとに1つ割り当て、保存するとすぐ次の確保から使われます）<textarea id="cPoses"></textarea></label>
+          <div class="ctrl" style="margin:0"><button class="primary" id="saveSet" type="button">設定を保存</button><button id="cancelSet" type="button">保存せずに戻す</button></div>
+          <div class="err" id="setErr"></div>
+        </div>
+      </details>
+
+      <details class="box">
+        <summary>チーム別ページ・ハンター用ページのURL</summary>
+        <p class="note">チーム別ページのURLには、そのチームだけの合言葉が入っています。各チームのリーダーに個別に送ってください（全体のグループには流さない）。このURLから位置を送信します。</p>
+        <ul class="links" id="links"></ul>
+      </details>
+
+      <details class="box">
+        <summary>リセットとログアウト</summary>
+        <div class="ctrl"><button id="resetBtn">ゲームをリセット（設定は残す）</button><button id="clearLocs">位置情報と確保の写真をすべて消去</button><button id="logoutBtn">ログアウト</button></div>
+        <p class="note">イベントが終わったら「位置情報と確保の写真をすべて消去」を押してください（リセットでも消えます）。</p>
+      </details>
+    </div>
+  </div>
+</section>
+<div id="lightbox" class="lightbox" hidden></div>
+<div class="dlg" id="dlg"><div><p>得点・確保状況・タイマー・速報を最初に戻します（ゲームの設定は残ります）。よろしいですか？</p><div class="ctrl" style="margin:0"><button class="primary" id="yes">リセットする</button><button id="no">やめる</button></div></div></div>
+
+<style>
+.res{position:fixed;inset:0;z-index:20;background:#16130f;color:#f6f1e7;overflow:auto;padding:clamp(20px,4vw,56px) max(5vw,16px)}
+.res h2{font-size:clamp(32px,5vw,60px);text-align:center;margin-bottom:24px}
+.res ol{list-style:none;margin:0 auto;padding:0;max-width:900px;display:flex;flex-direction:column;gap:10px}
+.res li{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:16px;align-items:center;background:#241e18;border-radius:12px;padding:14px 20px;font-size:clamp(20px,2.6vw,30px);font-weight:900;opacity:0;transform:translateY(12px);transition:opacity .5s,transform .5s}
+.res li.show{opacity:1;transform:none}
+.res li.first{background:var(--shu);color:#fff;font-size:clamp(26px,3.6vw,44px)}
+.res .rp{font-family:"Shippori Mincho B1",serif;text-align:center}
+.res .rc{display:flex;justify-content:center;gap:10px;margin-top:24px;flex-wrap:wrap}
+.res button{background:#2a241d;color:#f6f1e7;border-color:#3d352b}
+.res button.primary{background:var(--shu);border-color:var(--shu)}
+</style>
+<div class="res" id="res" hidden>
+  <h2>結果発表</h2>
+  <ol id="resList"></ol>
+  <div class="rc"><button class="primary" id="resNext">次の順位を発表</button><button id="resAll">すべて表示</button><button id="resClose">閉じる</button></div>
+</div>
+
+<script type="module">
+// ===== ここをFirebaseの設定に書き換える（手順書の「4」を参照） =====
+const firebaseConfig = {
+  apiKey: "AIzaSyCq-4JgJsQz9AEMAcOTE7d_WYRKCj4sLDo",
+  authDomain: "samaonigo.firebaseapp.com",
+  projectId: "samaonigo",
+  storageBucket: "samaonigo.firebasestorage.app",
+  messagingSenderId: "723976533955",
+  appId: "1:723976533955:web:32f0f34c544a9161ec6f76"
+};
+// =====================================================================
+
+// ---- 初期設定（本部パネルの「ゲームの設定」から変更できる） ----
+const DEFAULT_CONFIG = {
+  gameMin: 200, rate: 50, protectMin: 5, hideLastMin: 10, revealMin: 30, graceMin: 3, initRides: 3, maxRides: 5,
+  // 各ミッションの効果：sPts 成功pt / rank 早い順ボーナス / sRides 成功で乗車券 / sRev 成功で公開間隔+分 / sSkip 成功で次回公開免除
+  //                    fPts 失敗pt / fRev 失敗で公開間隔−分 / fNow 失敗で臨時公開 / need 全体の成功チーム数 / gHunters 届かなければハンター増員
+  missions: [
+    {t:10,d:15,n:'M1 共通点を探せ',x:'チーム全員の共通点を3つ見つけ、全員が写った写真と一緒に提出',sPts:100,sRides:1},
+    {t:25,d:20,n:'M2 謎解き移動（前半）',x:'謎の答えの場所へ行き、指定のものを撮影して提出',sPts:300,sRides:1,sRev:5,fRev:5},
+    {t:50,d:15,n:'M3 ハンター追加を阻止せよ',x:'指定の名所を英語で30秒紹介する動画を提出。5チーム以上で成功',sPts:200,need:5,gHunters:2},
+    {t:75,d:10,n:'M4 救出作戦',x:'逃走中のチームが京都クイズに挑戦。4問以上正解すると、確保中のチーム1つを指名して復活させられる',sPts:150,r:'指名されたチームの復活は本部が「復活」を押す'},
+    {t:110,d:20,n:'M5 ゾーンを移動せよ',x:'本部が指定したゾーンへ移動し、地名の看板を撮影して提出',sPts:200,fNow:true},
+    {t:135,d:20,n:'M6 謎解き移動（後半）',x:'前半とは別の謎を解き、答えの場所で指定のものを撮影して提出',sPts:400,sRides:1,sSkip:true,fRev:5},
+    {t:160,d:10,n:'M7 救出作戦・後半',x:'M4と同じ形式。クイズは前半と別のセット',sPts:200,r:'指名されたチームの復活は本部が「復活」を押す'},
+    {t:170,d:15,n:'M8 ハンター大量放出を阻止せよ',x:'全チーム合わせて、指定の英語ガイド動画を6本以上提出',sPts:300,need:6,gHunters:3},
+    {t:185,d:15,n:'M9 最終ミッション',x:'最後の謎を解き、ゴール地点にチーム全員で到着',rank:[600,500,400,300,200,100]}
+  ],
+  // 復活ミッション：確保された回数で段階が上がる（1回目は軽く、3回目以降は移動あり）
+  revives: [
+    '地名の読み：「太秦」「先斗町」「化野」の読みをフォームで答える',
+    '京都クイズ：本部から届く3問に全問正解する',
+    '通りの名前：今いる場所から一番近い通りの名前を、標識か看板の写真で答える',
+    '自己紹介クイズ：新入生1人の出身地と趣味を、他のメンバーが当てる動画を提出',
+    '2回生インタビュー：リーダーに「サークルで一番楽しかったこと」を聞いて30字でまとめる'
+  ],
+  revives2: [
+    '英語ガイド：今いる場所から見えるものを1つ選び、新入生が英語で15秒説明する動画を提出',
+    '通り名の歌：「まる たけ えびす に おし おいけ」から「にしき」まで、チーム全員で言う動画を提出',
+    'しりとり：京都にあるものだけで、しりとりを10回続ける動画を提出',
+    '謎解き：本部から届く謎を1問解いて、答えをフォームで送る'
+  ],
+  revives3: [
+    '移動：一番近いバス停まで歩き、停留所名の看板とチーム全員の写真を提出',
+    '移動：一番近い地下鉄の駅の出入口まで歩き、駅名の看板とチーム全員の写真を提出',
+    '移動：近くの川か橋まで歩き、川を背景にチーム全員の写真を提出',
+    '移動：近くの公園の入口まで歩き、公園の名前の看板とチーム全員の写真を提出'
+  ],
+  reviveLock: [0, 3, 5],   // 段階ごとの最低確保時間（分）
+  autoReviveMin: 15,       // この時間たったら自動で復活（0で自動復活なし）
+  rescuePts: 200, rescueLockMin: 3, rescueCoolMin: 20,
+  // 救出のポーズ：助けに行ったチームと確保中のチーム、全員でこのポーズの写真を撮る
+  poses: ['全員で「鳥居」の形を作る', '全員で大きなハートを作る', '2チームで円陣を組む', '全員で忍者のポーズ', '全員で仏像の手のポーズ', '全員で人文字の「京」を作る', '全員で扇を広げた舞妓さんのポーズ', '全員でピースを重ねて星の形を作る']
+};
+const COLORS = ['#d63a22','#2f5d50','#c08a1e','#3b5ba5','#8e3b8a','#1f8a8a','#6b4f2a','#c2456b','#4f7a28','#5a5a9e','#b5651d','#2b6f8f'];
+const NAMES = ['朱雀','白虎','青龍','玄武','鴨川','嵐山','祇園','伏見','金閣','銀閣','清水','東寺'];
+const clone = o => JSON.parse(JSON.stringify(o));
+const newTeam = i => ({name:'チーム'+NAMES[i % NAMES.length], color:COLORS[i % COLORS.length], caught:false, safeUntil:0, caughtCount:0, bonus:0, surv:0, since:0, revive:'', used:[], usedT:[], caughtAt:0, lockUntil:0, rpose:'', sos:null, rescueCount:0, lastRescue:null});
+const fresh = cfg => ({running:false, base:0, startAt:0, hunters:4, revealed:false, mres:{}, pairs:[], config:clone(cfg || DEFAULT_CONFIG),
+  teams: Array.from({length:8}, (_,i) => newTeam(i)), undo:null, undoLabel:''});
+// 古い形式のデータや足りない項目があっても動くように整える
+function norm(S){
+  if (!S) return S;
+  S.config = Object.assign(clone(DEFAULT_CONFIG), S.config || {});
+  S.teams = (S.teams || []).map((t,i) => Object.assign(newTeam(i), t, {used: t.used || []}));
+  S.teams.forEach(t => { if (typeof t.caught !== 'boolean') t.caught = false; if (!(t.revEvery > 0)) t.revEvery = S.config.revealMin; if (typeof t.revAnchor !== 'number') t.revAnchor = t.revEvery * 60000; if (typeof t.rides !== 'number') t.rides = S.config.initRides; if (typeof t.ridesUsed !== 'number') t.ridesUsed = 0; });
+  S.hunters = S.hunters ?? 4; S.revealed = !!S.revealed; S.undo = S.undo || null; S.undoLabel = S.undoLabel || '';
+  S.mres = S.mres || {}; S.pairs = S.pairs || [];
+  S.teams.forEach(t => { if (!Array.isArray(t.usedT)) t.usedT = []; });
+  S.config.missions = (S.config.missions || []).map(m => Object.assign({t:0, d:10, n:'', x:'', r:'', gName:'', gLat:null, gLng:null, sPts:0, rank:[], sRides:0, sRev:0, sSkip:false, fPts:0, fRev:0, fNow:false, need:0, gHunters:0}, m));
+  S.config.missions.forEach(m => { if (!m.id) m.id = m.t + '|' + m.n; });
+  return S;
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmt = ms => { ms = Math.max(0, ms); const s = Math.ceil(ms/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); };
+const hm = at => { const d = new Date(at); return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); };
+
+// ---- 時間と得点の計算（全員の端末で同じ計算をする） ----
+const gameMs = S => S.config.gameMin * 60000;
+const elapsedOf = S => Math.min(gameMs(S), S.base + (S.running ? Date.now() - S.startAt : 0));
+const survOf = (S, t, e) => t.surv + (t.caught ? 0 : S.config.rate * Math.max(0, e - t.since) / 60000);
+const totalOf = (S, t, e) => Math.round(survOf(S, t, e) + t.bonus);
+function settle(S, e){ S.teams.forEach(t => { t.surv = survOf(S, t, e); t.since = e; }); }
+const ranking = (S, e) => S.teams.map((t,i) => ({t, i, p:totalOf(S, t, e)})).sort((a,b) => b.p - a.p || a.i - b.i);
+function statusOf(S, t, e){ return t.caught ? 'caught' : e < t.safeUntil ? 'safe' : 'free'; }
+function statusChip(S, t, e){
+  const s = statusOf(S, t, e);
+  if (s === 'caught') return '<span class="chip caught">確保中</span>';
+  if (s === 'safe') return `<span class="chip safe num">保護中 ${fmt(t.safeUntil - e)}</span>`;
+  return '<span class="chip">逃走中</span>';
+}
+const tierOf = t => Math.max(1, Math.min(3, t.caughtCount || 1));
+function pickRevive(S, t){
+  const lists = [S.config.revives, S.config.revives2, S.config.revives3].map(l => (l || []).filter(x => x.trim()));
+  let pool = lists[tierOf(t) - 1];
+  if (!pool.length) pool = lists.find(l => l.length) || [];
+  if (!pool.length) { t.revive = ''; return; }
+  let left = pool.filter(x => !t.usedT.includes(x));
+  if (!left.length) left = pool;
+  t.revive = left[Math.floor(Math.random() * left.length)];
+  t.usedT = [...t.usedT.filter(x => x !== t.revive), t.revive].slice(-30);
+}
+// 確保する（段階に応じた最低確保時間と、救出のポーズも決める）
+function captureTeam(G, t, e){
+  t.surv = survOf(G, t, e); t.since = e; t.caught = true; t.caughtCount++;
+  t.caughtAt = e; t.lockUntil = e + (G.config.reviveLock[tierOf(t) - 1] || 0) * 60000; t.sos = null;
+  const P = (G.config.poses || []).filter(x => x.trim()); t.rpose = P.length ? P[Math.floor(Math.random() * P.length)] : '';
+  pickRevive(G, t);
+}
+function reviveTeam(G, t, e){ t.since = e; t.caught = false; t.safeUntil = e + G.config.protectMin * 60000; t.revive = ''; t.sos = null; t.lockUntil = 0; }
+const pairKey = (a, b) => Math.min(a, b) + '-' + Math.max(a, b);
+// 救出できるか（できないときは理由を返す）
+function rescueBlock(G, ri, ci, e){
+  const r = G.teams[ri], c = G.teams[ci];
+  if (!r || !c || ri === ci) return 'チームが正しくありません';
+  if (!c.caught) return c.name + 'は確保中ではありません';
+  if (r.caught) return '確保中のチームは救出できません';
+  const lock = (G.config.rescueLockMin || 0) * 60000;
+  if (e - c.caughtAt < lock) return '確保されてから' + G.config.rescueLockMin + '分たつまで救出できません（あと' + fmt(lock - (e - c.caughtAt)) + '）';
+  if (G.pairs.includes(pairKey(ri, ci))) return r.name + 'と' + c.name + 'の救出は1回までです';
+  const cool = (G.config.rescueCoolMin || 0) * 60000;
+  if (r.lastRescue != null && e - r.lastRescue < cool) return r.name + 'は次の救出まであと' + fmt(cool - (e - r.lastRescue));
+  return '';
+}
+function applyRescue(G, ri, ci, e){
+  const r = G.teams[ri], c = G.teams[ci];
+  reviveTeam(G, c, e);
+  r.bonus += G.config.rescuePts || 0; r.lastRescue = e; r.rescueCount = (r.rescueCount || 0) + 1;
+  G.pairs.push(pairKey(ri, ci));
+}
+// ---- 位置の公開：チームごとに「起点＋間隔」で公開の時刻が決まる（ゲーム内の時間で数える） ----
+const revMs = t => Math.max(1, t.revEvery) * 60000;
+function dueMoment(t, e){ if (e < t.revAnchor) return null; return t.revAnchor + Math.floor((e - t.revAnchor) / revMs(t)) * revMs(t); }
+function nextMoment(t, e){ const d = dueMoment(t, e); return d == null ? t.revAnchor : d + revMs(t); }
+function revState(S, t, e, sentE){
+  if (t.caught) return 'caught';
+  const d = dueMoment(t, e);
+  if (d == null || (sentE != null && sentE >= d)) return 'wait';
+  return e - d > S.config.graceMin * 60000 ? 'late' : 'due';
+}
+function revChip(S, t, e, sentE, coarse){
+  const s = revState(S, t, e, sentE);
+  if (s === 'caught') return '<span class="rchip">確保中は公開なし</span>';
+  if (s === 'due') return '<span class="rchip due">公開の時間（送信待ち）</span>';
+  if (s === 'late') return '<span class="rchip late">未送信</span>';
+  const left = nextMoment(t, e) - e;
+  return `<span class="rchip num">次の公開まで${coarse ? '約' + Math.max(1, Math.ceil(left / 60000)) + '分' : ' ' + fmt(left)}</span>`;
+}
+const ago = at => { const m = Math.floor((Date.now() - at) / 60000); return m < 1 ? 'たった今' : m + '分前'; };
+const makeKey = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+// ---- ミッションの効果と、結果の自動反映 ----
+const mkey = m => m.id || (m.t + '|' + m.n);
+const newMid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// 「35.0037, 135.7690」や GoogleマップのURL（@35.0,135.7 や q=35.0,135.7）から座標を取り出す
+function parseCoords(text){
+  const m = String(text).match(/(-?\d{1,2}\.\d+)\s*[,，、 ]\s*(-?\d{1,3}\.\d+)/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+}
+function distM(a, b){
+  const R = 6371000, r = x => x * Math.PI / 180, dLat = r(b[0] - a[0]), dLng = r(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const distText = d => d < 1000 ? '約' + Math.max(10, Math.round(d / 10) * 10) + 'm' : '約' + (d / 1000).toFixed(1) + 'km';
+// 発動中で、目的地が設定されているミッション
+const activeDests = (S, e) => S.config.missions.filter(m => m.gLat != null && m.gLng != null && e >= m.t * 60000 && e < (m.t + m.d) * 60000);
+function rewardText(m){
+  const a = [], b = [];
+  if (m.sPts) a.push((m.sPts > 0 ? '+' : '') + m.sPts + 'pt');
+  if (m.rank && m.rank.length) a.push('早く達成した順に' + m.rank.join('・') + 'pt');
+  if (m.sRides) a.push('乗車券+' + m.sRides + '枚');
+  if (m.sRev) a.push('位置公開の間隔+' + m.sRev + '分');
+  if (m.sSkip) a.push('次の位置公開を免除');
+  if (m.fPts) b.push((m.fPts > 0 ? '+' : '') + m.fPts + 'pt');
+  if (m.fRev) b.push('位置公開の間隔−' + m.fRev + '分');
+  if (m.fNow) b.push('位置を臨時公開');
+  const out = [];
+  if (a.length) out.push('成功：' + a.join('・'));
+  if (b.length) out.push('失敗：' + b.join('・'));
+  if (m.need > 0 && m.gHunters) out.push('成功が' + m.need + 'チーム未満ならハンター+' + m.gHunters + '人');
+  if (m.r) out.push(m.r);
+  return out.join('／') || '—';
+}
+function setEvery(t, e, n){ n = Math.max(5, Math.min(120, n)); const d = dueMoment(t, e); if (d != null) t.revAnchor = d; t.revEvery = n; }
+// 判定を確定して、効果をまとめて反映する（1つのミッションにつき1回だけ）
+function finalizeMission(G, key, e){
+  const m = G.config.missions.find(x => mkey(x) === key); if (!m) return null;
+  const R = G.mres[key] || (G.mres[key] = {res:{}, order:[], done:false});
+  if (R.done) return null;
+  const msgs = []; let sc = 0;
+  G.teams.forEach((t, i) => {
+    const ok = R.res['t' + i] === 's', parts = [];
+    if (ok) {
+      sc++;
+      const k = R.order.indexOf(i), pts = (m.sPts || 0) + (k >= 0 && m.rank ? (m.rank[k] || 0) : 0);
+      if (pts) { t.bonus += pts; parts.push((pts > 0 ? '+' : '') + pts + 'pt'); }
+      if (m.sRides) {
+        const room = G.config.maxRides > 0 ? Math.max(0, G.config.maxRides - t.rides - t.ridesUsed) : m.sRides;
+        const add = Math.min(m.sRides, room);
+        if (add > 0) { t.rides += add; parts.push('乗車券+' + add + '枚'); } else parts.push('乗車券は上限のため増えず');
+      }
+      if (m.sRev) { setEvery(t, e, t.revEvery + m.sRev); parts.push('位置公開が' + t.revEvery + '分ごとに'); }
+      if (m.sSkip) { t.revAnchor = nextMoment(t, e) + revMs(t); parts.push('次の位置公開を免除'); }
+    } else {
+      if (m.fPts) { t.bonus += m.fPts; parts.push((m.fPts > 0 ? '+' : '') + m.fPts + 'pt'); }
+      if (m.fRev) { setEvery(t, e, t.revEvery - m.fRev); parts.push('位置公開が' + t.revEvery + '分ごとに'); }
+      if (m.fNow) { t.revAnchor = e; parts.push('位置を臨時公開'); }
+    }
+    msgs.push({to:'t' + i, text:m.n + '：' + (ok ? '成功！' : '失敗') + (parts.length ? '（' + parts.join('・') + '）' : '')});
+  });
+  let summary = m.n + ' の結果：成功 ' + sc + 'チーム';
+  if (m.need > 0 && m.gHunters) {
+    if (sc < m.need) { G.hunters += m.gHunters; summary += '。条件に届かず、ハンターが' + m.gHunters + '人増えて' + G.hunters + '人に！'; }
+    else summary += '。条件達成でハンターの増員を阻止！';
+  }
+  R.done = true; R.at = e;
+  return {summary, msgs};
+}
+const hiddenNow = (S, e) => !isAdmin() && S.config.hideLastMin > 0 && e >= gameMs(S) - S.config.hideLastMin * 60000 && !S.revealed;
+
+// ---- 画面の切り替え（URLの#で決まる） ----
+// #honbu 本部 / #hunter ハンター / #team-3 チーム別 / #result 結果発表 / なし 参加者
+let MODE = 'view', TEAM = -1, TEAMKEY = '';
+function readMode(){
+  const h = location.hash.slice(1);
+  const m = h.match(/^team-(\d+)(?:-([a-z0-9]+))?$/);
+  TEAMKEY = m && m[2] ? m[2] : '';
+  MODE = h === 'honbu' || h === 'hunter' || h === 'result' ? h : m ? 'team' : 'view';
+  TEAM = m ? +m[1] - 1 : -1;
+  $('admin').hidden = !(DEMO ? MODE === 'view' : MODE === 'honbu');
+  $('hunterView').hidden = MODE !== 'hunter';
+  $('mine').hidden = MODE !== 'team';
+  $('res').hidden = MODE !== 'result';
+  if (MODE === 'result') resetReveal();
+  lastSchedKey = ''; mineHtml = ''; render();
+  if (store) syncAccess();
+}
+const isAdmin = () => DEMO ? MODE === 'view' : MODE === 'honbu' && !!USER;
+
+// ---- データの保存先：Firebase（本番）か、このブラウザ（デモ） ----
+const DEMO = !firebaseConfig.apiKey;
+const NOOP = new Error('noop');
+let store;
+if (DEMO) {
+  const KEY = 'sama-tosochu-demo-v3';
+  const subs = [], lsubs = [];
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {game:null, logs:[]}; } catch(e) { return {game:null, logs:[]}; } };
+  let D = load();
+  const loadL = () => { try { return JSON.parse(localStorage.getItem(KEY + '-locs')) || {locs:{}, keys:null}; } catch(e) { return {locs:{}, keys:null}; } };
+  let LD = loadL();
+  const locSubs = [];
+  const emit = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e) {} subs.forEach(f => f(clone(D.game))); lsubs.forEach(f => f(D.logs)); };
+  const emitL = () => { try { localStorage.setItem(KEY + '-locs', JSON.stringify(LD)); } catch(e) {} locSubs.forEach(f => f(clone(LD.locs))); };
+  // 別のタブで変更されたときも画面を更新する（デモで複数の画面を試すため）
+  window.addEventListener('storage', ev => {
+    if (ev.key === KEY) { D = load(); subs.forEach(f => f(clone(D.game))); lsubs.forEach(f => f(D.logs)); }
+    if (ev.key === KEY + '-locs') { LD = loadL(); locSubs.forEach(f => f(clone(LD.locs))); }
+  });
+  store = {
+    onGame: f => { subs.push(f); f(clone(D.game)); },
+    onLogs: f => { lsubs.push(f); f(D.logs); },
+    tx: async fn => { if (!D.game) throw new Error('ゲームのデータがありません'); const S = norm(clone(D.game)); fn(S); D.game = S; emit(); },
+    create: async () => { D.game = fresh(); emit(); },
+    log: async (text, extra) => { D.logs.unshift(Object.assign({text, at:Date.now()}, extra || {})); D.logs = D.logs.slice(0, 50); emit(); },
+    hlog: async (text, extra) => { LD.hlogs = [Object.assign({text, at:Date.now()}, extra || {}), ...(LD.hlogs || [])].slice(0, 30); emitL(); },
+    onHLogs: f => { const g = () => f(clone(LD.hlogs || [])); locSubs.push(g); g(); return () => { const k = locSubs.indexOf(g); if (k >= 0) locSubs.splice(k, 1); }; },
+    reset: async cfg => { D = {game:fresh(cfg), logs:[]}; LD.locs = {}; LD.hlogs = []; LD.caps = []; LD.sos = {}; LD.rescues = []; emitL(); emit(); },
+    onLocs: f => { locSubs.push(f); f(clone(LD.locs)); return () => { const k = locSubs.indexOf(f); if (k >= 0) locSubs.splice(k, 1); }; },
+    sendLoc: async (i, data) => { LD = loadL(); if (!LD.keys || data.key !== LD.keys['t' + i]) { const e = new Error('合言葉が違います'); e.code = 'permission-denied'; throw e; } LD.locs['t' + i] = data; emitL(); },
+    ensureKeys: async n => { LD.keys = LD.keys || {}; let ch = false; for (let i = 0; i < n; i++) if (!LD.keys['t' + i]) { LD.keys['t' + i] = makeKey(); ch = true; } if (ch) emitL(); return clone(LD.keys); },
+    clearLocs: async () => { LD.locs = {}; LD.caps = []; LD.sos = {}; LD.rescues = []; emitL(); },
+    onCaps: f => { const g = () => f(clone(LD.caps || [])); locSubs.push(g); g(); return () => { const k = locSubs.indexOf(g); if (k >= 0) locSubs.splice(k, 1); }; },
+    onSos: f => { const g = () => f(clone(LD.sos || {})); locSubs.push(g); g(); return () => { const k = locSubs.indexOf(g); if (k >= 0) locSubs.splice(k, 1); }; },
+    sendSos: async (i, data) => { LD = loadL(); if (!LD.keys || data.key !== LD.keys['t' + i]) { const e = new Error('合言葉が違います'); e.code = 'permission-denied'; throw e; } LD.sos = Object.assign({}, LD.sos || {}, {['t' + i]:data}); emitL(); },
+    onRescues: f => { const g = () => f(clone(LD.rescues || [])); locSubs.push(g); g(); return () => { const k = locSubs.indexOf(g); if (k >= 0) locSubs.splice(k, 1); }; },
+    sendRescue: async data => { LD = loadL(); if (!LD.keys || data.key !== LD.keys[data.from]) { const e = new Error('合言葉が違います'); e.code = 'permission-denied'; throw e; } LD.rescues = [Object.assign({id:'r' + Date.now() + Math.random().toString(36).slice(2, 6)}, data), ...(LD.rescues || [])].slice(0, 40); emitL(); },
+    setRescue: async (id, patch) => { LD = loadL(); LD.rescues = (LD.rescues || []).map(c => c.id === id ? Object.assign({}, c, patch) : c); emitL(); },
+    sendCap: async data => { LD = loadL(); LD.caps = [Object.assign({id:'c' + Date.now() + Math.random().toString(36).slice(2, 6)}, data), ...(LD.caps || [])].slice(0, 40); emitL(); },
+    setCap: async (id, patch) => { LD = loadL(); LD.caps = (LD.caps || []).map(c => c.id === id ? Object.assign({}, c, patch) : c); emitL(); },
+    onAuth: f => f({email:'デモモード'}),
+    login: async () => {}, logout: async () => {}
+  };
+} else {
+  const V = '10.12.2', B = `https://www.gstatic.com/firebasejs/${V}/`;
+  const [{initializeApp}, F, A] = await Promise.all([
+    import(B+'firebase-app.js'), import(B+'firebase-firestore.js'), import(B+'firebase-auth.js')]);
+  const app = initializeApp(firebaseConfig);
+  const db = F.getFirestore(app), auth = A.getAuth(app);
+  const gameRef = F.doc(db, 'games', 'main');
+  const logsCol = F.collection(db, 'logs');
+  const locsCol = F.collection(db, 'locs');
+  const hlogsCol = F.collection(db, 'hlogs');
+  const capsCol = F.collection(db, 'caps');
+  const sosCol = F.collection(db, 'sos'), rescuesCol = F.collection(db, 'rescues');
+  const keysRef = F.doc(db, 'keys', 'main');
+  store = {
+    onGame: f => F.onSnapshot(gameRef, s => f(s.exists() ? s.data() : null), e => setSync('接続エラー：' + e.code, true)),
+    onLogs: f => F.onSnapshot(F.query(logsCol, F.orderBy('at','desc'), F.limit(50)), s => f(s.docs.map(d => d.data())), () => {}),
+    tx: fn => F.runTransaction(db, async tr => { const s = await tr.get(gameRef); if (!s.exists()) throw new Error('ゲームのデータがありません'); const S = norm(s.data()); fn(S); tr.set(gameRef, S); }),
+    create: () => F.setDoc(gameRef, fresh()),
+    log: (text, extra) => F.addDoc(logsCol, Object.assign({text, at:Date.now()}, extra || {})),
+    hlog: (text, extra) => F.addDoc(hlogsCol, Object.assign({text, at:Date.now()}, extra || {})),
+    onHLogs: (f, err) => F.onSnapshot(F.query(hlogsCol, F.orderBy('at','desc'), F.limit(30)), s => f(s.docs.map(d => d.data())), err),
+    reset: async cfg => {
+      const snap = await F.getDocs(logsCol);
+      const ls = await F.getDocs(locsCol);
+      const b = F.writeBatch(db);
+      snap.docs.forEach(d => b.delete(d.ref));
+      ls.docs.forEach(d => b.delete(d.ref));
+      (await F.getDocs(hlogsCol)).docs.forEach(d => b.delete(d.ref));
+      (await F.getDocs(capsCol)).docs.forEach(d => b.delete(d.ref));
+      (await F.getDocs(sosCol)).docs.forEach(d => b.delete(d.ref));
+      (await F.getDocs(rescuesCol)).docs.forEach(d => b.delete(d.ref));
+      b.set(gameRef, fresh(cfg));
+      await b.commit();
+    },
+    onLocs: (f, err) => F.onSnapshot(locsCol, s => { const o = {}; s.docs.forEach(d => { o[d.id] = d.data(); }); f(o); }, err),
+    sendLoc: (i, data) => F.setDoc(F.doc(db, 'locs', 't' + i), data),
+    ensureKeys: async n => {
+      const s = await F.getDoc(keysRef);
+      const k = s.exists() ? s.data() : {};
+      let ch = false;
+      for (let i = 0; i < n; i++) if (!k['t' + i]) { k['t' + i] = makeKey(); ch = true; }
+      if (ch) await F.setDoc(keysRef, k);
+      return k;
+    },
+    clearLocs: async () => { const b = F.writeBatch(db); for (const c of [locsCol, capsCol, sosCol, rescuesCol]) (await F.getDocs(c)).docs.forEach(d => b.delete(d.ref)); await b.commit(); },
+    onCaps: (f, err) => F.onSnapshot(F.query(capsCol, F.orderBy('at', 'desc'), F.limit(40)), s => f(s.docs.map(d => Object.assign({id:d.id}, d.data()))), err),
+    sendCap: data => F.addDoc(capsCol, data),
+    onSos: (f, err) => F.onSnapshot(sosCol, s => { const o = {}; s.docs.forEach(d => { o[d.id] = d.data(); }); f(o); }, err),
+    sendSos: (i, data) => F.setDoc(F.doc(db, 'sos', 't' + i), data),
+    onRescues: (f, err) => F.onSnapshot(F.query(rescuesCol, F.orderBy('at', 'desc'), F.limit(40)), s => f(s.docs.map(d => Object.assign({id:d.id}, d.data()))), err),
+    sendRescue: data => F.addDoc(rescuesCol, data),
+    setRescue: (id, patch) => F.updateDoc(F.doc(db, 'rescues', id), patch),
+    setCap: (id, patch) => F.updateDoc(F.doc(db, 'caps', id), patch),
+    onAuth: f => A.onAuthStateChanged(auth, f),
+    login: (e, p) => A.signInWithEmailAndPassword(auth, e, p),
+    logout: () => A.signOut(auth)
+  };
+}
+
+// ---- 表示 ----
+let S = null, LOGS = [], HLOGS = [], USER = null, LOCS = {}, KEYS = null, unH = null, CAPS = [], unCaps = null, capsReady = false, SOS = {}, unSos = null, RES = [], unRes = null, resReady = false;
+function setSync(text, bad){ $('sync').textContent = text; $('sync').style.color = bad ? '#ff9b85' : ''; }
+
+function render(){
+  if (!S) {
+    $('state').textContent = '準備中';
+    $('rank').innerHTML = '<li class="row"><div></div><div>本部がゲームのデータを作成すると表示されます</div><div></div></li>';
+    renderSched(0);
+    $('sbNext').textContent = '準備中';
+    return;
+  }
+  const C = S.config, G = gameMs(S), e = elapsedOf(S), min = e / 60000;
+  $('remain').textContent = fmt(G - e);
+  const st = $('state');
+  st.textContent = e >= G ? 'ゲーム終了' : S.running ? 'ゲーム中' : e > 0 ? '一時停止中' : '開始前';
+  st.className = 'state' + (S.running && e < G ? ' run' : '');
+  $('prog').style.width = (e / G * 100) + '%';
+  $('alive').textContent = S.teams.filter(t => !t.caught).length + ' / ' + S.teams.length;
+  $('hunters').textContent = S.hunters + '人';
+  const on = C.missions.find(m => min >= m.t && min < m.t + m.d);
+  const nx = C.missions.find(m => min < m.t);
+  $('now').innerHTML = '<span class="lbl">発動中のミッション</span>' + (on
+    ? `<b>${esc(on.n)}</b><span class="num">残り ${fmt((on.t+on.d)*60000 - e)}</span>`
+    : `<b>${nx ? '次は '+esc(nx.n)+'（あと '+fmt(nx.t*60000 - e)+'）' : 'すべて終了'}</b>`);
+  const R = ranking(S, e);
+  if (hiddenNow(S, e)) {
+    $('rank').innerHTML = `<li class="row"><div class="pos">？</div><div>残り${C.hideLastMin}分を切ったので、順位は結果発表までのお楽しみです</div><div></div></li>`;
+  } else {
+    const top = Math.max(1, ...R.map(x => x.p));
+    $('rank').innerHTML = R.map(({t,p},k) => `<li class="row${t.caught ? ' caught' : ''}"><div class="pos">${k+1}</div><div><div class="tn"><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}${statusChip(S, t, e)}</div><div class="meter"><i style="width:${Math.max(0,p)/top*100}%"></i></div></div><div class="pt"><b class="num">${p.toLocaleString()}</b><small class="num">確保 ${t.caughtCount}回</small></div></li>`).join('');
+  }
+  renderSched(min);
+  renderBar(e);
+  if (MODE === 'hunter') { renderHunter(e); renderCaps(); }
+  if (MODE === 'team') { renderMine(e, R); renderRescue(e); }
+  const cells = document.querySelectorAll('#admBody td.st');
+  if (cells.length === S.teams.length) S.teams.forEach((t,i) => { const h = statusChip(S, t, e); if (cells[i].innerHTML !== h) cells[i].innerHTML = h; });
+  const rcs = document.querySelectorAll('#admBody .rc');
+  if (rcs.length === S.teams.length) S.teams.forEach((t,i) => { const h = revChip(S, t, e, LOCS['t' + i]?.e); if (rcs[i].innerHTML !== h) rcs[i].innerHTML = h; });
+  if (!$('mapSec').hidden) renderMap();
+  renderPMap();
+  if (isAdmin()) { autoFinalize(e); autoRevive(e); if (!$('judge').hidden) updateJudgeInfo(e); }
+}
+let lastSchedKey = '';
+function renderSched(min){
+  const M = S ? S.config.missions : DEFAULT_CONFIG.missions, gm = S ? S.config.gameMin : DEFAULT_CONFIG.gameMin;
+  const states = M.map(m => min >= m.t + m.d ? 'done' : min >= m.t ? 'on' : '');
+  const key = JSON.stringify(M) + gm + states.join();
+  if (key === lastSchedKey) return;
+  lastSchedKey = key;
+  $('ticks').innerHTML = M.map(m => `<span style="left:${Math.min(100, m.t/gm*100)}%">${esc(m.n.split(' ')[0])}</span>`).join('');
+  $('sched').innerHTML = M.map((m,i) => { const s = states[i]; return `<li class="${s}"><div class="t num">${esc(m.t)}分</div><div><div class="mt">${esc(m.n)}</div><div class="md">${esc(m.x)}<br>報酬：${esc(rewardText(m))}</div></div><span class="badge ${s}">${s==='on'?'発動中':s==='done'?'終了':'予告'}</span></li>`; }).join('');
+}
+function renderHunter(e){
+  const order = {free:0, safe:1, caught:2};
+  const L = S.teams.map((t,i) => ({t, i, s:statusOf(S, t, e)})).sort((a,b) => order[a.s] - order[b.s] || (a.t.safeUntil - b.t.safeUntil));
+  $('hl').innerHTML = L.map(({t,i,s}) => `<li class="${s}"><span class="hn"><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}</span><span class="ok num">${s==='free' ? '確保OK' : s==='safe' ? '保護中 あと'+fmt(t.safeUntil - e) : '確保中（対象外）'}</span><span>${revChip(S, t, e, LOCS['t' + i]?.e)}</span></li>`).join('');
+}
+let mineHtml = '', sending = false, locMsg = '', autoTried = null, SENT_MEM = null;
+function mySent(){
+  let v = SENT_MEM;
+  try { v = JSON.parse(localStorage.getItem('sama-sent-' + TEAM)) ?? v; } catch (err) {}
+  return v && S && v.team === TEAM && v.e <= elapsedOf(S) + 1000 ? v.e : null;
+}
+function saveSent(e){ SENT_MEM = {team:TEAM, e}; try { localStorage.setItem('sama-sent-' + TEAM, JSON.stringify(SENT_MEM)); } catch (err) {} }
+function renderMine(e, R){
+  const t = S.teams[TEAM];
+  if (!t) { $('mycard').innerHTML = '<p>このチームは見つかりません。本部から届いたURLを確認してください。</p>'; mineHtml = ''; return; }
+  const s = statusOf(S, t, e), rank = R.findIndex(x => x.i === TEAM) + 1, hide = hiddenNow(S, e);
+  const sentE = mySent(), rs = revState(S, t, e, sentE);
+  const big = s === 'caught' ? '確保中' : s === 'safe' ? '保護中 あと<span data-cd="safe"></span>' : '逃走中';
+  let box;
+  if (!TEAMKEY) box = '<div class="locbox"><b>位置の公開</b><span>このURLでは位置を送信できません。本部から届いた、合言葉付きのURLを開いてください。</span></div>';
+  else if (rs === 'caught') box = '<div class="locbox"><b>位置の公開</b><span>確保中は位置の公開はありません。</span></div>';
+  else if (rs === 'due' || rs === 'late') box = `<div class="locbox ${rs}"><b>${rs === 'late' ? '位置の送信が遅れています！' : '位置を公開する時間です'}</b><span>下のボタンを押して、今いる場所をハンターに公開してください。</span><div><button class="primary" id="sendLoc"${sending ? ' disabled' : ''}>${sending ? '送信中…' : '今いる場所を送信'}</button></div>${locMsg ? `<div class="err">${esc(locMsg)}</div>` : ''}</div>`;
+  else box = `<div class="locbox"><b class="num">次の位置公開まで <span data-cd="next"></span></b><span class="note" style="margin:0">公開の間隔：${esc(t.revEvery)}分（ミッションの成績で変わります）</span>${locMsg ? `<div class="note" style="margin:0">${esc(locMsg)}</div>` : ''}</div>`;
+  const html = `<div><span class="lbl" style="color:var(--mute)">あなたのチーム</span><h2><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}</h2></div>
+    <div style="text-align:right"><div class="mystat num" style="color:${s==='caught' ? 'var(--shu)' : 'var(--matsu)'}">${big}</div>
+    <div class="mymeta num">${hide ? '順位は結果発表まで秘密' : rank + '位・<span data-cd="pts"></span>pt'}・確保 ${t.caughtCount}回</div></div>
+    ${s === 'caught' ? `<div class="revive"><b>復活ミッション（確保${esc(t.caughtCount)}回目・段階${tierOf(t)}）</b>${esc(t.revive || '本部からの連絡を待ってください')}<div class="note">クリアしたらチーム用フォームから提出してください。本部が確認すると復活します。${t.lockUntil > e ? 'ただし、あと<span data-cd="lock"></span>は復活できません。' : ''}${S.config.autoReviveMin > 0 ? '<br><span data-cd="auto"></span>' : ''}</div><div class="note" style="margin-top:6px">ほかのチームに<b style="display:inline;color:inherit">救出</b>してもらう方法もあります（下の「救出」を見てください）。</div></div>` : ''}
+    <div class="locbox ride"><b>バス・地下鉄の乗車券：残り <span class="num" style="font-size:26px">${esc(t.rides)}</span> 枚</b><span class="note" style="margin:0">これまでに${esc(t.ridesUsed)}回乗車。ミッションの成績で増えます${S.config.maxRides > 0 ? '（乗車は合計' + esc(S.config.maxRides) + '回まで）' : ''}。乗る前に、停留所か駅名の写真を提出してください。${t.rides > 0 ? '' : '<b style="color:var(--shu)">今は乗れません。</b>'}</span></div>
+    ${box}${TEAMKEY ? `<div class="locbox" style="border-style:dashed"><b>自動送信モード</b><span>オンにすると、このページを開いている間は画面が消えなくなり、公開の時刻に自動で位置が送られます。電池を多く使うので、モバイルバッテリーをつないでおいてください。</span><div><button id="wakeBtn" class="${wakeOn ? '' : 'primary'}">${wakeOn ? '自動送信モードをオフにする' : '自動送信モードをオンにする'}</button></div>${wakeMsg ? `<div class="note" style="margin:0">${esc(wakeMsg)}</div>` : ''}</div>` : ''}<p class="note" style="grid-column:1/-1;margin:0">送った位置は、本部とハンターだけが見られます。ゲームが終わったら消去します。</p>`;
+  if (html !== mineHtml) { $('mycard').innerHTML = html; mineHtml = html; }
+  for (const el of $('mycard').querySelectorAll('[data-cd]')) {
+    const k = el.dataset.cd;
+    el.textContent = k === 'safe' ? fmt(t.safeUntil - e) : k === 'next' ? fmt(nextMoment(t, e) - e) : k === 'lock' ? fmt(t.lockUntil - e)
+      : k === 'auto' ? 'あと ' + fmt(t.caughtAt + S.config.autoReviveMin * 60000 - e) + ' で自動的に復活します' : totalOf(S, t, e).toLocaleString();
+  }
+  // 公開の時間になったら、画面を開いている間は自動で位置を送る（許可されていれば）
+  const d = dueMoment(t, e);
+  if ((rs === 'due' || rs === 'late') && TEAMKEY && S.running && document.visibilityState === 'visible' && autoTried !== d) { autoTried = d; if (rs === 'due') fx('reveal', {sub:'今いる場所がハンターに公開されます'}); sendMyLoc(true); }
+}
+const fakePos = () => ({lat:34.9858 + (Math.random() - .5) * 0.01, lng:135.7588 + (Math.random() - .5) * 0.01, acc:30});
+function sendMyLoc(auto){
+  if (sending || !S || !TEAMKEY || !S.teams[TEAM]) return;
+  sending = true; locMsg = auto ? '位置を取得しています…' : ''; render();
+  const done = (pos, fake) => {
+    const data = {lat:pos.lat, lng:pos.lng, acc:Math.round(pos.acc || 0), at:Date.now(), e:elapsedOf(S), key:TEAMKEY};
+    store.sendLoc(TEAM, data)
+      .then(() => { saveSent(data.e); locMsg = fake ? '（デモ）京都駅付近の位置を送信しました' : '位置を送信しました'; })
+      .catch(err => { locMsg = '送信できませんでした（' + (err.code || err.message) + '）。URLが正しいか本部に確認してください。'; })
+      .finally(() => { sending = false; render(); });
+  };
+  const fail = msg => { sending = false; locMsg = msg; render(); };
+  if (!navigator.geolocation) return DEMO ? done(fakePos(), true) : fail('この端末では位置情報が使えません。');
+  navigator.geolocation.getCurrentPosition(
+    p => done({lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}),
+    err => DEMO ? done(fakePos(), true) : fail(err.code === 1 ? '位置情報の利用が許可されていません。ブラウザの設定で、このページの位置情報を「許可」にしてから、もう一度押してください。' : '位置を取得できませんでした。少し場所を変えて、もう一度押してください。'),
+    {enableHighAccuracy:true, timeout:15000, maximumAge:20000});
+}
+$('mycard').addEventListener('click', ev => { if (ev.target.closest('#sendLoc')) sendMyLoc(false); });
+// 自動送信モード：画面が消えないようにして（Wake Lock）、公開の時刻に自動で送れるようにする
+let wakeOn = false, wakeLock = null, wakeMsg = '';
+async function acquireWake(){
+  if (!('wakeLock' in navigator)) { wakeMsg = 'この端末のブラウザは画面を消さない機能に対応していません。スマホの設定で「自動ロック」を「なし」にしてください。'; return false; }
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); wakeMsg = '画面が消えないようになりました。このページを開いたままにしてください。'; return true; }
+  catch (err) { wakeMsg = '画面を消さない設定にできませんでした。スマホの設定で「自動ロック」を「なし」にしてください。'; return false; }
+}
+$('mycard').addEventListener('click', async ev => {
+  if (!ev.target.closest('#wakeBtn')) return;
+  if (wakeOn) { wakeOn = false; wakeMsg = ''; try { if (wakeLock) await wakeLock.release(); } catch (err) {} wakeLock = null; }
+  else {
+    wakeOn = true;
+    await acquireWake();
+    // 位置情報の許可を先にもらっておく（公開の時刻に確認が出て止まらないように）
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, () => { wakeMsg = '位置情報が許可されていません。ブラウザの設定で、このページの位置情報を「許可」にしてください。'; render(); }, {timeout:15000});
+  }
+  render();
+});
+document.addEventListener('visibilitychange', () => { if (wakeOn && !wakeLock && document.visibilityState === 'visible') acquireWake().then(render); render(); });
+
+// ---- 位置マップ（本部・ハンター） ----
+let MAP = null, MARKERS = {}, leafletP = null, fitted = false, unLocs = null, locErr = '', listHtml = '';
+function loadLeaflet(){
+  if (leafletP) return leafletP;
+  leafletP = new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; js.onload = () => window.L ? res(window.L) : rej(); js.onerror = rej; document.head.appendChild(js);
+  });
+  return leafletP;
+}
+function makeMap(id){
+  const m = window.L.map(id).setView([35.0036, 135.7681], 14);
+  // 地図の画像はCARTOの暗い地図（OpenStreetMapのデータ）を使う。OSM本家のタイルは利用条件が厳しく、ページによっては「Access blocked」になるため
+  window.L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {maxZoom:20, subdomains:'abcd', referrerPolicy:'strict-origin-when-cross-origin',
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'}).addTo(m);
+  return m;
+}
+// 目的地の印を地図にそろえる（store はその地図用の入れ物）
+function syncDests(map, store, dests){
+  if (!map || !window.L) return;
+  const keep = new Set();
+  dests.forEach(m => {
+    const k = mkey(m); keep.add(k);
+    const html = `<div class="dmk">${esc(m.n.split(' ')[0])}の目的地${m.gName ? '：' + esc(m.gName) : ''}</div>`;
+    if (!store[k]) store[k] = window.L.marker([m.gLat, m.gLng], {icon:window.L.divIcon({className:'dmk-wrap', html, iconSize:[0, 0]}), interactive:false, zIndexOffset:1000}).addTo(map);
+    store[k].setLatLng([m.gLat, m.gLng]);
+    if (store[k]._dh !== html) { store[k].setIcon(window.L.divIcon({className:'dmk-wrap', html, iconSize:[0, 0]})); store[k]._dh = html; }
+  });
+  Object.keys(store).forEach(k => { if (!keep.has(k)) { store[k].remove(); delete store[k]; } });
+}
+function syncSos(map, store, list){
+  if (!map || !window.L) return;
+  const keep = new Set();
+  list.forEach(u => {
+    const k = u.name; keep.add(k);
+    const html = `<div class="smk">救助要請：${esc(u.name)}</div>`;
+    if (!store[k]) store[k] = window.L.marker([u.sos.lat, u.sos.lng], {icon:window.L.divIcon({className:'dmk-wrap', html, iconSize:[0, 0]}), interactive:false, zIndexOffset:900}).addTo(map);
+    store[k].setLatLng([u.sos.lat, u.sos.lng]);
+  });
+  Object.keys(store).forEach(k => { if (!keep.has(k)) { store[k].remove(); delete store[k]; } });
+}
+let PSOS = {};
+let PMAP = null, PDEST = {}, PME = null, PACC = null, ME = null, meWatch = null, pFitted = false, destHtml = '', HDEST = {};
+function ensurePMap(){
+  if (PMAP) { setTimeout(() => PMAP.invalidateSize(), 0); return; }
+  loadLeaflet().then(() => { if (PMAP) return; PMAP = makeMap('pmap'); renderPMap(); })
+    .catch(() => { $('pmap').textContent = '地図を読み込めませんでした。下の一覧の「道順を見る」を使ってください。'; });
+}
+function renderPMap(){
+  const show = !!S && !isAdmin() && (MODE === 'view' || MODE === 'team');
+  $('pSec').hidden = !show;
+  if (!show) return;
+  ensurePMap();
+  const e = elapsedOf(S), D = activeDests(S, e);
+  const html = D.length ? D.map(m => {
+    const left = (m.t + m.d) * 60000 - e;
+    return `<li><b>${esc(m.n)}</b><span>目的地：${esc(m.gName || '地図の印の場所')}</span><span class="num">残り約${Math.max(1, Math.ceil(left / 60000))}分</span>${ME ? `<span class="num">ここから${distText(distM([ME.lat, ME.lng], [m.gLat, m.gLng]))}</span>` : ''}<a href="https://www.google.com/maps/dir/?api=1&destination=${+m.gLat},${+m.gLng}&travelmode=walking" target="_blank" rel="noopener">道順を見る</a></li>`;
+  }).join('') : '<li style="border-color:var(--line);background:var(--card)"><span>今は目的地のあるミッションはありません。ミッションが発動すると、ここと地図に表示されます。</span></li>';
+  if (html !== destHtml) { $('destList').innerHTML = html; destHtml = html; }
+  if (!PMAP || !window.L) return;
+  syncDests(PMAP, PDEST, D);
+  syncSos(PMAP, PSOS, MODE === 'hunter' ? [] : S.teams.filter(u => u.caught && u.sos && u.sos.lat != null));
+  if (ME) {
+    const ll = [ME.lat, ME.lng];
+    if (!PACC) PACC = window.L.circle(ll, {radius:ME.acc || 30, color:'#3b5ba5', weight:1, fillOpacity:.12, interactive:false}).addTo(PMAP);
+    if (!PME) PME = window.L.circleMarker(ll, {radius:8, weight:3, color:'#ffffff', fillColor:'#3b5ba5', fillOpacity:1}).addTo(PMAP).bindTooltip('あなた', {permanent:true, direction:'right', offset:[8, 0]});
+    PACC.setLatLng(ll); PACC.setRadius(Math.min(ME.acc || 30, 500)); PME.setLatLng(ll);
+  }
+  if (!pFitted && (ME || D.length)) { fitP(); pFitted = true; }
+}
+function fitP(){
+  if (!PMAP || !S) return;
+  const pts = activeDests(S, elapsedOf(S)).map(m => [m.gLat, m.gLng]);
+  if (ME) pts.push([ME.lat, ME.lng]);
+  if (pts.length === 1) PMAP.setView(pts[0], 16); else if (pts.length) PMAP.fitBounds(pts, {padding:[40, 40], maxZoom:17});
+}
+$('fitBtn').onclick = () => fitP();
+$('meBtn').onclick = () => {
+  if (meWatch != null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; ME = null; if (PME) { PME.remove(); PME = null; } if (PACC) { PACC.remove(); PACC = null; } $('meBtn').textContent = '現在地を表示する'; $('meMsg').textContent = ''; render(); return; }
+  if (!navigator.geolocation) { $('meMsg').textContent = 'この端末では位置情報が使えません。'; return; }
+  $('meMsg').textContent = '現在地を探しています…';
+  meWatch = navigator.geolocation.watchPosition(p => {
+    const first = !ME;
+    ME = {lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy};
+    $('meMsg').textContent = '現在地を表示中（誤差 約' + Math.round(ME.acc) + 'm）。この位置は誰にも送られません。';
+    render();
+    if (first) { pFitted = false; render(); }
+  }, err => {
+    $('meMsg').textContent = err.code === 1 ? '位置情報の利用が許可されていません。ブラウザの設定で、このページの位置情報を「許可」にしてください。' : '現在地を取得できませんでした。';
+    if (meWatch != null) { navigator.geolocation.clearWatch(meWatch); meWatch = null; }
+    $('meBtn').textContent = '現在地を表示する';
+  }, {enableHighAccuracy:true, maximumAge:10000, timeout:20000});
+  $('meBtn').textContent = '現在地の表示をやめる';
+};
+function ensureMap(){
+  if (MAP) { setTimeout(() => MAP.invalidateSize(), 0); return; }
+  loadLeaflet().then(Lf => {
+    if (MAP) return;
+    MAP = makeMap('map');
+    renderMap();
+  }).catch(() => { $('map').textContent = '地図を読み込めませんでした。下の一覧の「地図アプリで開く」を使ってください。'; });
+}
+function renderMap(){
+  if ($('mapSec').hidden || !S || $('mapWrap').hidden) return;
+  const e = elapsedOf(S);
+  const rows = S.teams.map((t,i) => ({t, i, loc:LOCS['t' + i]}));
+  const html = rows.map(({t,i,loc}) => `<li><span class="dot" style="background:${esc(t.color)}"></span><b>${esc(t.name)}</b>${statusChip(S, t, e).replace(/ \d\d:\d\d/, '')}${revChip(S, t, e, loc?.e, true)}<span class="age num">${loc ? '公開：' + ago(loc.at) + (loc.acc ? '・誤差 約' + Math.round(loc.acc) + 'm' : '') : 'まだ公開されていません'}</span>${loc ? `<a href="https://www.google.com/maps/search/?api=1&query=${+loc.lat},${+loc.lng}" target="_blank" rel="noopener">地図アプリで開く</a>` : ''}</li>`).join('');
+  if (html !== listHtml) { $('locList').innerHTML = html; listHtml = html; }
+  if (!MAP || !window.L) return;
+  const pts = [];
+  rows.forEach(({t,i,loc}) => {
+    if (!loc || !Number.isFinite(+loc.lat) || !Number.isFinite(+loc.lng)) { if (MARKERS[i]) { MARKERS[i].remove(); delete MARKERS[i]; } return; }
+    const ll = [+loc.lat, +loc.lng]; pts.push(ll);
+    if (!MARKERS[i]) { MARKERS[i] = window.L.circleMarker(ll, {radius:10, weight:3, color:'#ffffff'}).addTo(MAP); MARKERS[i].bindTooltip('', {permanent:true, direction:'top', offset:[0,-10]}); }
+    MARKERS[i].setLatLng(ll);
+    MARKERS[i].setStyle({fillColor:t.color, fillOpacity:t.caught ? .35 : .95});
+    const tip = esc(t.name + '（' + ago(loc.at) + '）');
+    if (MARKERS[i].getTooltip().getContent() !== tip) MARKERS[i].setTooltipContent(tip);
+  });
+  syncDests(MAP, HDEST, activeDests(S, e));
+  if (!fitted && pts.length) { MAP.fitBounds(pts, {padding:[40,40], maxZoom:16}); fitted = true; }
+}
+function renderMapAuth(){
+  const show = MODE === 'hunter' || isAdmin();
+  $('mapSec').hidden = !show;
+  if (!show) return;
+  const ok = DEMO || !!USER;
+  $('hLogin').hidden = ok || MODE !== 'hunter';
+  $('hOut').hidden = DEMO || MODE !== 'hunter' || !USER;
+  $('mapWrap').hidden = !ok || !!locErr;
+  $('mapNote').textContent = locErr || (ok ? '各チームが最後に公開した位置です。本部とハンターだけが見られます。' : 'ハンター用のアカウントでログインすると、各チームが公開した位置が地図に表示されます。');
+  if (!$('mapWrap').hidden) { ensureMap(); renderMap(); }
+}
+function syncAccess(){
+  const want = (MODE === 'hunter' || isAdmin()) && (DEMO || !!USER);
+  if (want && !unLocs) {
+    locErr = '';
+    unLocs = store.onLocs(o => {
+      const before = JSON.stringify(LOCS); LOCS = o || {};
+      if (MODE === 'hunter' && before !== '{}' && before !== JSON.stringify(LOCS) && navigator.vibrate) { try { navigator.vibrate(200); } catch (err) {} }
+      render();
+    }, err => { locErr = 'このアカウントでは位置を見られません（' + (err.code || err.message) + '）。本部に確認してください。'; unLocs = null; renderMapAuth(); });
+  }
+  if (!want && unLocs) { unLocs(); unLocs = null; LOCS = {}; locErr = ''; }
+  if (want && !unH) unH = store.onHLogs(l => { HLOGS = l || []; if (!hReady) { HLOGS.forEach(x => seenMsgs.add(msgKey(Object.assign({}, x, {h:true})))); hReady = true; } renderFeed(); }, () => { unH = null; });
+  if (!want && unH) { unH(); unH = null; HLOGS = []; renderFeed(); }
+  if (want && !unCaps) unCaps = store.onCaps(c => {
+    const before = new Set(CAPS.map(x => x.id)); CAPS = c || [];
+    // 本部：新しい報告が届いたら音で知らせる
+    if (capsReady && isAdmin() && CAPS.some(x => x.status === 'pending' && !before.has(x.id))) { beep([[988, .15], [1319, .25]]); }
+    capsReady = true; renderCaps();
+  }, () => { unCaps = null; });
+  if (!want && unCaps) { unCaps(); unCaps = null; CAPS = []; capsReady = false; renderCaps(); }
+  // 救助要請と救出の報告は本部だけが受け取る
+  const adm = isAdmin() && (DEMO || !!USER);
+  if (adm && !unSos) unSos = store.onSos(o => { SOS = o || {}; relaySos(); }, () => { unSos = null; });
+  if (!adm && unSos) { unSos(); unSos = null; SOS = {}; }
+  if (adm && !unRes) unRes = store.onRescues(r => {
+    const before = new Set(RES.map(x => x.id)); RES = r || [];
+    if (resReady && RES.some(x => x.status === 'pending' && !before.has(x.id))) beep([[988, .15], [1319, .25]]);
+    resReady = true; renderRescueQ();
+  }, () => { unRes = null; });
+  if (!adm && unRes) { unRes(); unRes = null; RES = []; resReady = false; renderRescueQ(); }
+  if (isAdmin() && S && (!KEYS || Object.keys(KEYS).length < S.teams.length)) store.ensureKeys(S.teams.length).then(k => { KEYS = k; renderLinks(); }).catch(() => {});
+  renderMapAuth();
+}
+
+// ページを開いた時点ですでにあったメッセージは「見たもの」として扱い、警報は新しく届いたものだけに出す
+const seenMsgs = new Set(), msgKey = l => (l.h ? 'h' : 'p') + l.at + '|' + l.text;
+let logsReady = false, hReady = false;
+function msgVisible(l){
+  const to = l.to || 'all';
+  if (l.h) return true;                       // ハンターあて（読める人にしか届かない）
+  if (to === 'all') return true;
+  if (isAdmin()) return !l.auto;
+  if (to === 'runners') return MODE !== 'hunter';           // 逃げる人全員（ハンター用ページには出さない）
+  if (to === 'teams') return MODE === 'team' && (l.tl || []).includes(TEAM);
+  return MODE === 'team' && to === 't' + TEAM;
+}
+// 速報に付ける「○○へ」の印
+function toLabel(l){
+  if (l.h) return 'ハンターへ';
+  const to = l.to || 'all';
+  if (to === 'runners') return '逃げる人へ';
+  if (to === 'teams') { const n = (l.tl || []).map(i => S && S.teams[i] ? S.teams[i].name : '').filter(Boolean); return l.tlabel ? l.tlabel + 'へ' : n.length > 3 ? n.length + 'チームへ' : n.join('・') + 'へ'; }
+  if (/^t\d+$/.test(to)) { const i = +to.slice(1); return (S && S.teams[i] ? S.teams[i].name : 'チーム') + 'へ'; }
+  return '';
+}
+function renderFeed(){
+  const all = [...LOGS, ...HLOGS.map(l => Object.assign({}, l, {h:true}))].filter(msgVisible).sort((a,b) => b.at - a.at);
+  const tname = to => { const i = +String(to).slice(1); return S && S.teams[i] ? S.teams[i].name : 'チーム'; };
+  $('feed').innerHTML = all.length
+    ? all.slice(0, 10).map(l => {
+        const lb = toLabel(l), tag = l.h ? '<span class="to h">ハンターへ</span>' : lb ? `<span class="to">${esc(lb)}</span>` : l.by === 'honbu' ? '<span class="to">本部より</span>' : '';
+        return `<li class="${l.by === 'honbu' ? 'hq' : ''}"><span class="tm num">${hm(l.at)}</span><span>${tag}${esc(l.text)}</span></li>`;
+      }).join('')
+    : '<li><span class="tm">–</span><span>まだお知らせはありません</span></li>';
+  // 警報つきのメッセージが新しく届いたら、大きく表示する
+  const fresh = all.filter(l => l.alert && !seenMsgs.has(msgKey(l)) && (l.h ? hReady : logsReady)).sort((a,b) => a.at - b.at);
+  all.forEach(l => { if ((l.h ? hReady : logsReady)) seenMsgs.add(msgKey(l)); });
+  if (fresh.length) {
+    const l = fresh[fresh.length - 1];
+    showAlert(l.h ? '本部からハンターへ' : l.to === 'runners' ? '本部から逃げる人へ' : l.to && l.to !== 'all' ? '本部からあなたのチームへ' : '本部からのお知らせ', l.text, '');
+    beep([[660, .2], [880, .2], [660, .2]]); buzz();
+  }
+}
+
+// ---- 上の情報バーと警報 ----
+let lastE = null;
+let soundOn = false, actx = null, lastHunters = null, alertMission = null, alertTimer = null;
+const seenMissions = new Set();
+try { soundOn = localStorage.getItem('sama-sound') === '1'; } catch (err) {}
+function beep(pattern){
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    let t0 = actx.currentTime;
+    pattern.forEach(([f, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.12, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + d);
+      o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + d);
+      t0 += d + 0.06;
+    });
+  } catch (err) {}
+}
+function buzz(){ try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (err) {} }
+// ---- 全画面のエフェクト ----
+const fxQ = []; let fxBusy = false, fxTimer = null;
+const HUNTER_SVG = '<svg viewBox="0 0 60 90" aria-hidden="true"><circle cx="30" cy="18" r="14" fill="#f1ebdf"/><rect x="14" y="13" width="14" height="8" rx="3" fill="#111"/><rect x="32" y="13" width="14" height="8" rx="3" fill="#111"/><rect x="27" y="15" width="6" height="2" fill="#111"/><path d="M10 88 L14 40 Q30 32 46 40 L50 88 Z" fill="#111" stroke="#444" stroke-width="2"/><path d="M26 40 L30 56 L34 40 Z" fill="#f1ebdf"/></svg>';
+function confetti(n, colors){ return Array.from({length:n}, () => `<i class="conf" style="left:${Math.random() * 100}%;background:${colors[Math.floor(Math.random() * colors.length)]};animation-duration:${(1.6 + Math.random() * 1.6).toFixed(2)}s;animation-delay:${(Math.random() * .6).toFixed(2)}s"></i>`).join(''); }
+function fxHtml(type, o){
+  const sub = o.sub ? `<div class="sub">${esc(o.sub)}</div>` : '', det = o.det ? `<div class="det">${esc(o.det)}</div>` : '';
+  switch (type) {
+    case 'mission': return `<div class="wash"></div><div class="fxb"><div class="sub">MISSION</div><div class="big">ミッション発動</div>${sub}</div>`;
+    case 'capture': return `<div class="wash"></div><div class="fxb"><div class="stamp">確保</div>${sub}${det}</div>`;
+    case 'revive': return `<div class="wash"></div><span class="ring"></span><span class="ring"></span><div class="fxb"><div class="big">復活</div>${sub}${det}</div>`;
+    case 'hunter': return `<div class="wash"></div><div class="fxb"><div class="hrow">${Array.from({length:Math.min(o.n || 2, 6)}, (_, k) => HUNTER_SVG.replace('<svg', `<svg style="animation-delay:${k * .15}s"`)).join('')}</div><div class="big">ハンター放出</div>${sub}</div>`;
+    case 'clear': return `<div class="wash"></div>${confetti(60, ['#d63a22', '#ffffff', '#2f5d50', '#3b5ba5', '#16130f'])}<div class="fxb"><div class="sub">MISSION CLEAR</div><div class="big">ミッション成功</div>${sub}${det}</div>`;
+    case 'fail': return `<div class="wash"></div><div class="fxb"><div class="sub">MISSION FAILED</div><div class="big">ミッション失敗</div>${sub}${det}</div>`;
+    case 'ticket': return `<div class="wash"></div><div class="fxb"><div class="tk">乗車券 +${esc(o.n || 1)}</div>${sub}</div>`;
+    case 'reveal': return `<div class="wash"></div><span class="ring"></span><span class="ring"></span><div class="fxb"><div class="big">位置公開</div>${sub}</div>`;
+    case 'start': return `<div class="wash"></div><div class="fxb"><div class="sub">サマ逃走中 in 京都</div><div class="big">スタート</div>${sub}</div>`;
+    case 'end': return `<div class="wash"></div>${confetti(70, ['#d63a22', '#ffffff', '#c08a1e', '#7fb3a2'])}<div class="fxb"><div class="big">ゲーム終了</div>${sub}</div>`;
+  }
+  return '';
+}
+const FX_SOUND = {mission:[[880,.22],[660,.22],[880,.22],[660,.22]], capture:[[523,.12],[392,.12],[262,.4]], revive:[[523,.12],[659,.12],[784,.12],[1047,.3]], hunter:[[196,.35],[185,.35],[175,.5]],
+  clear:[[784,.12],[988,.12],[1175,.12],[1568,.35]], fail:[[330,.3],[247,.5]], ticket:[[1319,.1],[1760,.2]], reveal:[[1047,.1],[0,.05],[1047,.1],[0,.05],[1047,.1]], start:[[523,.15],[523,.15],[523,.15],[1047,.4]], end:[[784,.2],[659,.2],[523,.2],[1047,.5]]};
+function fx(type, o){
+  if (isAdmin() || MODE === 'result') return;   // 本部と結果発表の画面では出さない
+  fxQ.push({type, o:o || {}});
+  if (!fxBusy) nextFx();
+}
+function nextFx(){
+  const it = fxQ.shift(), el = $('fx');
+  if (!it) { fxBusy = false; el.hidden = true; el.innerHTML = ''; return; }
+  fxBusy = true;
+  el.className = 'fx fx-' + it.type + (it.o.mine ? ' mine' : '');
+  el.innerHTML = fxHtml(it.type, it.o);
+  el.hidden = false;
+  beep((FX_SOUND[it.type] || []).filter(x => x[0] > 0));
+  if (['capture', 'hunter', 'mission'].includes(it.type) || it.o.mine) buzz();
+  const dur = it.type === 'hunter' ? 3200 : 2800;
+  clearTimeout(fxTimer);
+  fxTimer = setTimeout(() => { el.classList.add('out'); fxTimer = setTimeout(nextFx, 400); }, dur);
+}
+// データの変化からエフェクトを出す（ページを開いた直後の状態は「前の状態」として覚えるだけ）
+let prevS = null;
+function fxFromChange(N){
+  const P = prevS; prevS = N ? clone(N) : null;
+  if (!P || !N || P.teams.length !== N.teams.length) return;
+  const e = elapsedOf(N);
+  if (!P.running && N.running && P.base === 0) fx('start', {sub:'走らず、ルールを守って逃げ切ろう'});
+  N.teams.forEach((t, i) => {
+    const o = P.teams[i]; if (!o) return;
+    const mine = MODE === 'team' && i === TEAM;
+    if (!o.caught && t.caught) fx('capture', {sub:t.name + ' 確保', det:mine ? '復活ミッションに挑戦しよう' : '', mine});
+    if (o.caught && !t.caught) fx('revive', {sub:t.name + ' 復活', det:mine ? 'しばらくは確保されません' : '', mine});
+    if (mine && (t.rescueCount || 0) > (o.rescueCount || 0)) fx('clear', {sub:'救出成功', det:'+' + N.config.rescuePts + 'pt', mine});
+    if (mine && t.rides > o.rides) fx('ticket', {n:t.rides - o.rides, sub:'残り ' + t.rides + '枚', mine});
+  });
+  if (MODE === 'team' && N.teams[TEAM]) {
+    N.config.missions.forEach(m => {
+      const k = mkey(m), a = P.mres && P.mres[k], b = N.mres && N.mres[k];
+      if (b && b.done && !(a && a.done)) {
+        const ok = b.res['t' + TEAM] === 's';
+        fx(ok ? 'clear' : 'fail', {sub:m.n, det:ok ? rewardText(Object.assign({}, m, {fPts:0, fRev:0, fNow:false, need:0, r:''})).replace(/^成功：/, '') : '', mine:true});
+      }
+    });
+  }
+}
+function updateSndBtn(){ $('sndBtn').textContent = soundOn ? '音：オン' : '音：オフ'; $('sndBtn').setAttribute('aria-pressed', String(soundOn)); }
+$('sndBtn').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('sama-sound', soundOn ? '1' : '0'); } catch (err) {} updateSndBtn(); if (soundOn) beep([[880, .12]]); };
+updateSndBtn();
+function showAlert(label, title, body, mission){
+  // 本部の画面と結果発表では大きな表示を出さない（操作のじゃまになるため。上のバーの点滅だけ）
+  if (MODE === 'result' || isAdmin()) return;
+  $('alLabel').textContent = label; $('alTitle').textContent = title; $('alBody').textContent = body;
+  alertMission = mission || null; $('alCd').textContent = '';
+  $('alert').hidden = false;
+  clearTimeout(alertTimer);
+  if (!mission) alertTimer = setTimeout(() => { $('alert').hidden = true; }, 8000);
+}
+$('alClose').onclick = () => { $('alert').hidden = true; alertMission = null; };
+$('alert').addEventListener('click', ev => { if (ev.target === $('alert')) $('alClose').click(); });
+function renderBar(e){
+  const C = S.config, G = gameMs(S), min = e / 60000;
+  $('sbRemain').textContent = e >= G ? '終了' : '残り ' + fmt(G - e);
+  $('sbRemain').classList.toggle('low', G - e <= 10 * 60000 && e < G);
+  $('remain').classList.toggle('low', G - e <= 10 * 60000 && e < G);
+  $('sbHunt').textContent = S.hunters;
+  const free = S.teams.filter(t => !t.caught).length;
+  $('sbFree').textContent = free + '/' + S.teams.length;
+  $('sbCaught').textContent = S.teams.length - free;
+  const t = MODE === 'team' ? S.teams[TEAM] : null;
+  $('sbRevW').hidden = !t || !TEAMKEY;
+  $('sbRideW').hidden = !t;
+  if (t) $('sbRide').textContent = t.rides;
+  if (t && TEAMKEY) { const rs = revState(S, t, e, mySent()); $('sbRev').textContent = rs === 'caught' ? 'なし' : rs === 'wait' ? fmt(nextMoment(t, e) - e) : '今すぐ送信'; }
+  const on = C.missions.find(m => min >= m.t && min < m.t + m.d);
+  const nx = C.missions.find(m => min < m.t);
+  $('sbar').classList.toggle('alarm', !!on && S.running && e < G);
+  $('sbNext').textContent = e >= G ? 'ゲーム終了' : on ? 'ミッション発動中：' + on.n + '　残り ' + fmt((on.t + on.d) * 60000 - e)
+    : nx ? '次のミッション：' + nx.n + '（あと ' + fmt(nx.t * 60000 - e) + '）' : 'ミッションはすべて終了';
+  // ミッションが始まってから2分以内に開いていれば、警報を出す（途中から開いた人には出さない）
+  if (on) {
+    const key = mkey(on);
+    if (!seenMissions.has(key)) {
+      seenMissions.add(key);
+      if (S.running && min - on.t < 2) { fx('mission', {sub:on.n}); showAlert('ミッション発動', on.n, on.x + (on.gLat != null ? '　目的地：' + (on.gName || '地図を確認') + '（マップに表示されています）' : '') + '（' + rewardText(on) + '）', on); }
+    }
+  }
+  if (alertMission) { const m = C.missions.find(x => mkey(x) === mkey(alertMission)) || alertMission, left = (m.t + m.d) * 60000 - e; $('alCd').textContent = left > 0 ? '残り ' + fmt(left) : 'このミッションは終了しました'; }
+  if (lastHunters != null && S.hunters > lastHunters) fx('hunter', {n:S.hunters - lastHunters, sub:'ハンターが' + S.hunters + '人に増えた！'});
+  lastHunters = S.hunters;
+  if (lastE != null && lastE < G && e >= G && S.running) fx('end', {sub:'ゴール地点に集合してください'});
+  lastE = e;
+}
+
+// ---- 結果発表（#result） ----
+let shown = 0;
+function resetReveal(){ shown = 0; drawResult(); }
+function drawResult(){
+  if (!S) { $('resList').innerHTML = '<li class="show">データがありません</li>'; return; }
+  const R = ranking(S, elapsedOf(S)), n = R.length;
+  $('resList').innerHTML = R.map(({t,p},k) => `<li class="${k === 0 ? 'first ' : ''}${k >= n - shown ? 'show' : ''}"><span class="rp">${k+1}位</span><span>${esc(t.name)}</span><span class="num">${p.toLocaleString()}pt</span></li>`).join('');
+  $('resNext').disabled = shown >= n;
+}
+$('resNext').onclick = () => { shown++; drawResult(); };
+$('resAll').onclick = () => { shown = S ? S.teams.length : 0; drawResult(); };
+$('resClose').onclick = () => { location.hash = ''; };
+document.addEventListener('keydown', ev => { if (MODE === 'result' && (ev.key === ' ' || ev.key === 'ArrowRight')) { ev.preventDefault(); $('resNext').click(); } });
+
+// ---- 確保の写真報告（ハンター→本部） ----
+let capImg = '', capSending = false;
+const myEmail = () => DEMO ? 'デモのハンター' : (USER && USER.email) || '';
+// 写真をスマホの中で縮小・圧縮してから送る（無料プランのデータベースに入る大きさにする）
+function compressImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const max = 1100, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let q = 0.75, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 600000 && q > 0.3) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      res(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('写真を読み込めませんでした')); };
+    img.src = url;
+  });
+}
+const capState = c => c.status === 'ok' ? '<span class="cs ok">承認・確保</span>' : c.status === 'ng' ? '<span class="cs ng">却下' + (c.reason ? '：' + esc(c.reason) : '') + '</span>' : '<span class="cs pending">本部の確認待ち</span>';
+const safeImg = src => typeof src === 'string' && src.startsWith('data:image/') ? src : '';
+function renderCaps(){
+  // ハンター用：フォームと自分の報告
+  const huntOk = MODE === 'hunter' && (DEMO || !!USER) && !locErr;
+  $('capForm').hidden = !huntOk;
+  if (huntOk && S) {
+    const e = elapsedOf(S), cur = $('capTeam').value;
+    const opts = S.teams.map((t, i) => { const st = statusOf(S, t, e); return `<option value="${i}"${st !== 'free' ? ' disabled' : ''}>${esc(t.name)}${st === 'caught' ? '（確保中）' : st === 'safe' ? '（保護中）' : ''}</option>`; }).join('');
+    if ($('capTeam').innerHTML !== opts) { $('capTeam').innerHTML = opts; const ok = [...$('capTeam').options].find(o => o.value === cur && !o.disabled) || [...$('capTeam').options].find(o => !o.disabled); if (ok) $('capTeam').value = ok.value; }
+    const mine = CAPS.filter(c => DEMO || c.by === myEmail()).slice(0, 10);
+    const html = mine.length ? mine.map(c => `<li>${safeImg(c.img) ? `<img src="${safeImg(c.img)}" alt="報告した写真" data-zoom>` : ''}<div class="ci"><b>${esc(c.tname)}</b><span class="num">${hm(c.at)}</span>${capState(c)}</div></li>`).join('') : '<li class="note">まだ報告はありません</li>';
+    if ($('myCaps').innerHTML !== html) $('myCaps').innerHTML = html;
+  }
+  // 本部：確認待ちの報告
+  const adm = isAdmin() && (DEMO || !!USER);
+  $('capQ').hidden = !adm;
+  if (!adm) return;
+  const pend = CAPS.filter(c => c.status === 'pending').sort((a, b) => a.at - b.at), done = CAPS.filter(c => c.status !== 'pending').slice(0, 4);
+  $('capCount').textContent = pend.length ? '確認待ち ' + pend.length + '件' : '確認待ちはありません';
+  const reasons = ['番号が読めない', '保護中・確保中だった', '走っていた・ルール違反', '対象外の場所だった', 'その他'];
+  const html = pend.map(c => {
+    const t = S && S.teams[c.team], st = t ? statusOf(S, t, elapsedOf(S)) : 'free';
+    return `<li>${safeImg(c.img) ? `<img src="${safeImg(c.img)}" alt="確保の写真" data-zoom>` : ''}<div class="ci"><b>${esc(c.tname)}${st !== 'free' ? ' <span class="cs ng">' + (st === 'caught' ? '今は確保中' : '今は保護中') + '</span>' : ''}</b><span class="num">${hm(c.at)}・${ago(c.at)}・${esc(c.by || 'ハンター')}</span>${c.note ? `<span>${esc(c.note)}</span>` : ''}
+      <div class="acts"><button class="primary" data-cap="ok" data-id="${esc(c.id)}"${st !== 'free' ? ' disabled' : ''}>承認して確保</button><select data-reason="${esc(c.id)}">${reasons.map(r => `<option>${r}</option>`).join('')}</select><button data-cap="ng" data-id="${esc(c.id)}">却下</button></div></div></li>`;
+  }).join('') + done.map(c => `<li style="opacity:.65">${safeImg(c.img) ? `<img src="${safeImg(c.img)}" alt="処理済みの写真" data-zoom>` : ''}<div class="ci"><b>${esc(c.tname)}</b><span class="num">${hm(c.at)}・${esc(c.by || '')}</span>${capState(c)}</div></li>`).join('');
+  if ($('capList').innerHTML !== html) $('capList').innerHTML = html || '<li class="note">まだ報告はありません</li>';
+}
+$('capFile').addEventListener('change', async () => {
+  const f = $('capFile').files[0]; $('capMsg').textContent = '';
+  if (!f) return;
+  try { capImg = await compressImage(f); $('capPrev').src = capImg; $('capPrev').hidden = false; $('capSend').disabled = false; $('capPick').firstChild.textContent = '写真を撮り直す'; }
+  catch (err) { $('capMsg').textContent = err.message; }
+});
+$('capSend').onclick = async () => {
+  if (capSending || !capImg || !S) return;
+  const i = +$('capTeam').value, t = S.teams[i];
+  if (!t) { $('capMsg').textContent = 'チームを選んでください'; return; }
+  capSending = true; $('capSend').disabled = true; $('capMsg').textContent = '送信中…';
+  try {
+    await store.sendCap({team:i, tname:t.name, by:myEmail(), at:Date.now(), e:elapsedOf(S), img:capImg, note:$('capNote').value.trim().slice(0, 60), status:'pending'});
+    capImg = ''; $('capPrev').hidden = true; $('capFile').value = ''; $('capNote').value = ''; $('capPick').firstChild.textContent = '写真を撮る（または選ぶ）';
+    $('capMsg').textContent = '送信しました。本部の確認を待ってください。';
+  } catch (err) { $('capSend').disabled = false; $('capMsg').textContent = '送れませんでした（' + (err.code || err.message) + '）'; }
+  capSending = false;
+};
+document.addEventListener('click', ev => {
+  const im = ev.target.closest('img[data-zoom]');
+  if (im) { $('lightbox').innerHTML = `<img src="${safeImg(im.getAttribute('src'))}" alt="拡大した写真">`; $('lightbox').hidden = false; return; }
+  if (ev.target.closest('#lightbox')) { $('lightbox').hidden = true; $('lightbox').innerHTML = ''; }
+});
+$('capList').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-cap]'); if (!b) return;
+  const c = CAPS.find(x => x.id === b.dataset.id); if (!c) return;
+  $('capErr').textContent = '';
+  if (b.dataset.cap === 'ng') {
+    const sel = [...$('capList').querySelectorAll('select[data-reason]')].find(x => x.dataset.reason === c.id);
+    try { await store.setCap(c.id, {status:'ng', reason: sel ? sel.value : ''}); } catch (err) { $('capErr').textContent = '却下できませんでした：' + (err.code || err.message); }
+    return;
+  }
+  let blocked = '';
+  const ok = await op(G => {
+    const t = G.teams[c.team], e = elapsedOf(G);
+    if (!t) return false;
+    if (t.caught) { blocked = t.name + 'はすでに確保中です'; return false; }
+    if (e < t.safeUntil) { blocked = t.name + 'は保護中です'; return false; }
+    captureTeam(G, t, e);
+  }, G => G.teams[c.team].name + 'を確保！（ハンターの報告）');
+  if (blocked) { $('capErr').textContent = blocked + '。この報告は「却下」してください。'; return; }
+  if (ok) { try { await store.setCap(c.id, {status:'ok'}); } catch (err) { $('capErr').textContent = '報告の状態を更新できませんでした：' + (err.code || err.message); } }
+});
+
+// ---- 救出（ほかのチームによる復活） ----
+const relaying = new Set();
+// チームからの救助要請を、本部の画面がゲームのデータに反映し、逃げる人全員に知らせる
+function relaySos(){
+  if (!S || !isAdmin()) return;
+  Object.entries(SOS).forEach(([k, q]) => {
+    const i = +k.slice(1), t = S.teams[i];
+    if (!t || !t.caught || !q || q.e < t.caughtAt || (t.sos && t.sos.at >= q.at) || relaying.has(k + q.at)) return;
+    relaying.add(k + q.at);
+    const pos = Number.isFinite(q.lat) && Number.isFinite(q.lng) ? {lat:q.lat, lng:q.lng} : {};
+    op(G => { const u = G.teams[i]; if (!u || !u.caught) return false; u.sos = Object.assign({place:String(q.place || '').slice(0, 40), at:q.at}, pos); }, '', true)
+      .then(ok => { if (ok) store.log(t.name + 'が救助を待っています' + (q.place ? '：' + String(q.place).slice(0, 40) : '') + '（救出すると+' + S.config.rescuePts + 'pt）', {to:'runners', by:'honbu'}).catch(() => {}); });
+  });
+}
+let sosSending = false, resImg = '', resSending = false, resDynHtml = '';
+function renderRescue(e){
+  const t = MODE === 'team' && S ? S.teams[TEAM] : null;
+  $('resSec').hidden = !t;
+  if (!t) return;
+  const caughtTeams = S.teams.map((u, i) => ({u, i})).filter(x => x.u.caught && x.i !== TEAM);
+  let html = '';
+  if (t.caught) {
+    html = `<p class="note" style="margin:0 0 8px">助けに来てくれたチームと合流して、次の救出ミッションの写真を撮ってもらうと復活できます：<b style="display:inline;color:var(--ink)">${esc(t.rpose || '本部の指示')}</b>${t.sos ? '<br>救助を呼びました（' + esc(t.sos.place || '場所の名前なし') + '）。' : ''}</p>`;
+  } else {
+    html = caughtTeams.length ? '<ul class="rlist">' + caughtTeams.map(({u, i}) => {
+      const why = rescueBlock(S, TEAM, i, e).replace(/あと(\d+):\d\d/, (m, mm) => 'あと約' + (+mm + 1) + '分');
+      const dist = u.sos && u.sos.lat != null && ME ? '・ここから' + distText(distM([ME.lat, ME.lng], [u.sos.lat, u.sos.lng])) : '';
+      return `<li class="${why ? '' : 'ok'}"><b>${esc(u.name)}${u.sos ? '　救助を待っています' : ''}</b><span>${u.sos ? esc(u.sos.place || '場所の名前なし') + dist : 'まだ救助を呼んでいません'}</span><span>救出ミッション：${esc(u.rpose || '—')}</span><span class="why">${why ? '今は救出できません：' + esc(why) : '救出できます（+' + esc(S.config.rescuePts) + 'pt）'}</span></li>`;
+    }).join('') + '</ul>' : `<p class="note" style="margin:0 0 8px">今、確保されているチームはありません。確保されたチームを救出すると +${esc(S.config.rescuePts)}pt です。</p>`;
+  }
+  if (html !== resDynHtml) { $('resDyn').innerHTML = html; resDynHtml = html; }
+  $('sosForm').hidden = !t.caught || !TEAMKEY;
+  const can = caughtTeams.filter(x => !rescueBlock(S, TEAM, x.i, e));
+  $('resForm').hidden = t.caught || !TEAMKEY || !can.length;
+  if (!$('resForm').hidden) {
+    const cur = $('resTeam').value, opts = can.map(x => `<option value="${x.i}">${esc(x.u.name)}</option>`).join('');
+    if ($('resTeam').innerHTML !== opts) { $('resTeam').innerHTML = opts; if (can.some(x => String(x.i) === cur)) $('resTeam').value = cur; }
+    const c = S.teams[+$('resTeam').value];
+    const pt = c ? '「' + c.name + '」のメンバーと合流して、救出ミッションの写真を撮ってください。救出ミッション：' + (c.rpose || '本部の指示') : '';
+    if ($('resPose').textContent !== pt) $('resPose').textContent = pt;
+  }
+}
+$('sosBtn').onclick = () => {
+  if (sosSending || !S || !TEAMKEY) return;
+  sosSending = true; $('sosBtn').disabled = true; $('sosMsg').textContent = '送信中…';
+  const send = pos => store.sendSos(TEAM, Object.assign({place:$('sosPlace').value.trim().slice(0, 40), at:Date.now(), e:elapsedOf(S), key:TEAMKEY}, pos || {}))
+    .then(() => { $('sosMsg').textContent = '救助を呼びました。本部から逃げているチームに知らされます。'; })
+    .catch(err => { $('sosMsg').textContent = '送れませんでした（' + (err.code || err.message) + '）'; })
+    .finally(() => { sosSending = false; $('sosBtn').disabled = false; });
+  if ($('sosGeo').checked && navigator.geolocation) navigator.geolocation.getCurrentPosition(p => send({lat:p.coords.latitude, lng:p.coords.longitude}), () => DEMO ? send(fakePos()) : send(null), {enableHighAccuracy:true, timeout:12000, maximumAge:30000});
+  else send(null);
+};
+$('resTeam').onchange = () => render();
+$('resFile').addEventListener('change', async () => {
+  const f = $('resFile').files[0]; $('resMsg').textContent = '';
+  if (!f) return;
+  try { resImg = await compressImage(f); $('resPrev').src = resImg; $('resPrev').hidden = false; $('resSend').disabled = false; $('resPick').firstChild.textContent = '写真を撮り直す'; }
+  catch (err) { $('resMsg').textContent = err.message; }
+});
+$('resSend').onclick = async () => {
+  if (resSending || !resImg || !S) return;
+  const ci = +$('resTeam').value, c = S.teams[ci], r = S.teams[TEAM];
+  if (!c || !r) return;
+  resSending = true; $('resSend').disabled = true; $('resMsg').textContent = '送信中…';
+  try {
+    await store.sendRescue({from:'t' + TEAM, ri:TEAM, ci, rname:r.name, cname:c.name, pose:c.rpose || '', at:Date.now(), e:elapsedOf(S), img:resImg, status:'pending', key:TEAMKEY});
+    resImg = ''; $('resPrev').hidden = true; $('resFile').value = ''; $('resPick').firstChild.textContent = '写真を撮る（または選ぶ）';
+    $('resMsg').textContent = '送信しました。本部が確認すると、結果が速報に届きます。';
+  } catch (err) { $('resSend').disabled = false; $('resMsg').textContent = '送れませんでした（' + (err.code || err.message) + '）'; }
+  resSending = false;
+};
+function renderRescueQ(){
+  const adm = isAdmin() && (DEMO || !!USER);
+  $('resQ').hidden = !adm;
+  if (!adm) return;
+  const e = S ? elapsedOf(S) : 0;
+  const pend = RES.filter(c => c.status === 'pending').sort((a, b) => a.at - b.at), done = RES.filter(c => c.status !== 'pending').slice(0, 3);
+  $('resCount').textContent = pend.length ? '確認待ち ' + pend.length + '件' : '確認待ちはありません';
+  const reasons = ['全員が写っていない', '救出ミッションと違う', '救出の条件を満たしていない', 'その他'];
+  const html = pend.map(c => {
+    const why = S ? rescueBlock(S, c.ri, c.ci, e) : '';
+    return `<li>${safeImg(c.img) ? `<img src="${safeImg(c.img)}" alt="救出の写真" data-zoom>` : ''}<div class="ci"><b>${esc(c.rname)} → ${esc(c.cname)}</b><span>救出ミッション：${esc(c.pose || '—')}</span><span class="num">${hm(c.at)}・${ago(c.at)}</span>${why ? `<span class="cs ng">${esc(why)}</span>` : ''}
+      <div class="acts"><button class="primary" data-res="ok" data-id="${esc(c.id)}"${why ? ' disabled' : ''}>承認して救出</button><select data-rreason="${esc(c.id)}">${reasons.map(r => `<option>${r}</option>`).join('')}</select><button data-res="ng" data-id="${esc(c.id)}">却下</button></div></div></li>`;
+  }).join('') + done.map(c => `<li style="opacity:.65">${safeImg(c.img) ? `<img src="${safeImg(c.img)}" alt="処理済みの写真" data-zoom>` : ''}<div class="ci"><b>${esc(c.rname)} → ${esc(c.cname)}</b><span class="num">${hm(c.at)}</span>${capState(c).replace('承認・確保', '承認・救出')}</div></li>`).join('');
+  if ($('resList').innerHTML !== html) $('resList').innerHTML = html || '<li class="note">まだ報告はありません</li>';
+}
+$('resList').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-res]'); if (!b) return;
+  const c = RES.find(x => x.id === b.dataset.id); if (!c) return;
+  $('resErr').textContent = '';
+  if (b.dataset.res === 'ng') {
+    const sel = [...$('resList').querySelectorAll('select[data-rreason]')].find(x => x.dataset.rreason === c.id), reason = sel ? sel.value : '';
+    try { await store.setRescue(c.id, {status:'ng', reason}); await store.log(c.cname + 'の救出の報告は却下されました（' + reason + '）', {to:'t' + c.ri, by:'honbu'}); }
+    catch (err) { $('resErr').textContent = '却下できませんでした：' + (err.code || err.message); }
+    return;
+  }
+  let blocked = '';
+  const ok = await op(G => { const e = elapsedOf(G), why = rescueBlock(G, c.ri, c.ci, e); if (why) { blocked = why; return false; } applyRescue(G, c.ri, c.ci, e); },
+    G => G.teams[c.ri].name + 'が' + G.teams[c.ci].name + 'を救出！（+' + G.config.rescuePts + 'pt・' + G.teams[c.ci].name + 'は' + G.config.protectMin + '分間確保されません）');
+  if (blocked) { $('resErr').textContent = blocked + '。この報告は「却下」してください。'; return; }
+  if (ok) { try { await store.setRescue(c.id, {status:'ok'}); } catch (err) { $('resErr').textContent = '報告の状態を更新できませんでした：' + (err.code || err.message); } }
+});
+
+// ---- ミッションの判定（本部） ----
+let judgeKey = null, judgeUser = false, finalizing = false;
+function defaultJudgeKey(e){
+  const min = e / 60000, M = S.config.missions;
+  const on = M.find(m => min >= m.t && min < m.t + m.d);
+  if (on) return mkey(on);
+  const open = M.filter(m => min >= m.t && !(S.mres[mkey(m)] && S.mres[mkey(m)].done));
+  if (open.length) return mkey(open[open.length - 1]);
+  const started = M.filter(m => min >= m.t);
+  return started.length ? mkey(started[started.length - 1]) : (M[0] ? mkey(M[0]) : null);
+}
+function renderJudge(){
+  if (!S || !S.config.missions.length) { $('judge').hidden = true; return; }
+  $('judge').hidden = false;
+  const e = elapsedOf(S);
+  if (!judgeUser || !S.config.missions.some(m => mkey(m) === judgeKey)) judgeKey = defaultJudgeKey(e);
+  const opts = S.config.missions.map(m => { const R = S.mres[mkey(m)]; return `<option value="${esc(mkey(m))}">${esc(m.n)}${R && R.done ? '（反映済み）' : ''}</option>`; }).join('');
+  if ($('jSel').innerHTML !== opts) $('jSel').innerHTML = opts;
+  $('jSel').value = judgeKey;
+  const m = S.config.missions.find(x => mkey(x) === judgeKey), R = S.mres[judgeKey] || {res:{}, order:[], done:false};
+  $('jFinal').hidden = !!R.done;
+  const st = e >= m.t * 60000, over = e >= (m.t + m.d) * 60000;
+  $('jTime').innerHTML = R.done ? '' : `<span class="tag">開始 ${esc(m.t)}分・制限時間 ${esc(m.d)}分</span>`
+    + (!st ? `<button data-jt="now">今すぐ発動</button><button data-jt="t-">開始を5分早める</button><button data-jt="t+">開始を5分遅らせる</button>` : '')
+    + `<button data-jt="d-"${m.d <= 1 ? ' disabled' : ''}>制限時間 −5分</button><button data-jt="d+">制限時間 +5分</button>`
+    + (st && !over ? `<button data-jt="end">今すぐ締め切る</button>` : '');
+  $('jRows').innerHTML = S.teams.map((t, i) => {
+    const v = R.res['t' + i], k = R.order.indexOf(i);
+    return `<div class="jrow"><span class="jn"><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}${v === 's' && m.rank && m.rank.length ? '<span class="rchip">' + (k + 1) + '番目</span>' : ''}${t.caught ? '<span class="rchip">確保中</span>' : ''}</span>
+      <button data-j="s" data-i="${i}" class="${v === 's' ? 'on-s' : ''}"${R.done ? ' disabled' : ''}>成功</button><button data-j="f" data-i="${i}" class="${v === 'f' ? 'on-f' : ''}"${R.done ? ' disabled' : ''}>失敗</button>${v && !R.done ? `<button data-j="x" data-i="${i}">取消</button>` : ''}</div>`;
+  }).join('');
+  updateJudgeInfo(e);
+}
+function updateJudgeInfo(e){
+  const m = S && S.config.missions.find(x => mkey(x) === judgeKey); if (!m) return;
+  const R = S.mres[judgeKey] || {res:{}, order:[]}, sc = Object.values(R.res).filter(v => v === 's').length;
+  const end = (m.t + m.d) * 60000;
+  const txt = R.done ? '反映済みです（成功 ' + sc + 'チーム）。'
+    : e < m.t * 60000 ? 'まだ始まっていません（開始まで ' + fmt(m.t * 60000 - e) + '）。先に判定を入れておくこともできます。'
+    : e < end ? '発動中：残り ' + fmt(end - e) + '。終わると、判定していないチームは「失敗」として自動で反映されます。（今の成功 ' + sc + 'チーム）'
+    : '制限時間が終わりました。まもなく自動で反映されます。';
+  const full = txt + '　効果：' + rewardText(m);
+  if ($('jInfo').textContent !== full) $('jInfo').textContent = full;
+}
+$('jTime').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-jt]'); if (!b) return;
+  const a = b.dataset.jt, key = judgeKey; let msg = '';
+  op(G => {
+    const m = G.config.missions.find(x => mkey(x) === key), R = G.mres[key];
+    if (!m || (R && R.done)) return false;
+    if (!m.id) m.id = key;
+    const now = elapsedOf(G) / 60000, st = now >= m.t;
+    if (a === 'now') { if (st) return false; m.t = Math.max(0, Math.floor(now)); msg = m.n + 'を今すぐ発動'; }
+    else if (a === 't-') { if (st) return false; const t = Math.max(m.t - 5, Math.ceil(now)); if (t === m.t) return false; m.t = t; msg = m.n + 'の開始を' + t + '分に早めました'; }
+    else if (a === 't+') { if (st) return false; m.t = Math.min(300, m.t + 5); msg = m.n + 'の開始を' + m.t + '分に遅らせました'; }
+    else if (a === 'd-') { const d = Math.max(1, m.d - 5); if (d === m.d) return false; if (st && (m.t + d) * 60000 <= elapsedOf(G)) return false; m.d = d; msg = m.n + 'の制限時間を5分短くしました（' + d + '分）'; }
+    else if (a === 'd+') { m.d = Math.min(120, m.d + 5); msg = m.n + 'の制限時間を5分延長しました（' + m.d + '分）'; }
+    else if (a === 'end') { if (!st) return false; m.d = Math.max(1, Math.ceil(now - m.t)); msg = m.n + 'はまもなく締め切ります'; }
+    G.config.missions.sort((x, y) => x.t - y.t);
+  }, () => msg).then(ok => { if (ok && !setDirty) loadSettings(); });
+});
+$('jSel').onchange = () => { judgeKey = $('jSel').value; judgeUser = true; renderJudge(); };
+$('jRows').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-j]'); if (!b) return;
+  const i = +b.dataset.i, v = b.dataset.j, key = judgeKey;
+  op(G => {
+    const R = G.mres[key] || (G.mres[key] = {res:{}, order:[], done:false});
+    if (R.done || !G.teams[i]) return false;
+    R.order = R.order.filter(x => x !== i);
+    if (v === 'x') delete R.res['t' + i]; else { R.res['t' + i] = v; if (v === 's') R.order.push(i); }
+  }, G => { const m = G.config.missions.find(x => mkey(x) === key); return (m ? m.n : '') + '：' + G.teams[i].name + 'を' + (v === 's' ? '成功' : v === 'f' ? '失敗' : '未判定') + 'に'; }, true);
+});
+async function runFinalize(key){
+  let out = null;
+  await op(G => { out = finalizeMission(G, key, elapsedOf(G)); if (!out) return false; }, () => out ? out.summary : '');
+  if (out) for (const x of out.msgs) { try { await store.log(x.text, {to:x.to, auto:true}); } catch (err) {} }
+}
+$('jFinal').onclick = () => { if (judgeKey) runFinalize(judgeKey); };
+// 制限時間が終わったミッションを、本部の画面が自動で確定・反映する
+// 一定時間たっても復活していないチームを自動で復活させる（本部が忙しいときの保険）
+let autoReviving = false;
+function autoRevive(e){
+  if (!isAdmin() || !S || autoReviving || !S.running || !(S.config.autoReviveMin > 0)) return;
+  const i = S.teams.findIndex(t => t.caught && e - t.caughtAt >= S.config.autoReviveMin * 60000);
+  if (i < 0) return;
+  autoReviving = true;
+  op(G => { const t = G.teams[i], x = elapsedOf(G); if (!t || !t.caught || x - t.caughtAt < G.config.autoReviveMin * 60000) return false; reviveTeam(G, t, x); },
+    G => G.teams[i].name + 'が時間切れで自動復活（' + G.config.protectMin + '分間は確保されません）').finally(() => { autoReviving = false; });
+}
+function autoFinalize(e){
+  if (!isAdmin() || !S || finalizing || !(S.running || S.base > 0)) return;
+  const due = S.config.missions.find(m => e >= (m.t + m.d) * 60000 && !(S.mres[mkey(m)] && S.mres[mkey(m)].done));
+  if (!due) return;
+  finalizing = true;
+  runFinalize(mkey(due)).finally(() => { finalizing = false; });
+}
+
+// ---- 本部パネル ----
+let editing = false, setDirty = false;
+function renderAdmin(){
+  $('initBox').hidden = !!S;
+  const e = S ? elapsedOf(S) : 0, G = S ? gameMs(S) : 1;
+  $('startBtn').textContent = S && S.running && e < G ? '一時停止' : e > 0 && e < G ? '再開' : 'スタート';
+  ['startBtn','minus','plus','hDown','hUp','resetBtn'].forEach(id => $(id).disabled = !S);
+  $('undoBox').hidden = !(S && S.undo); $('undoLabel').textContent = S ? S.undoLabel : '';
+  $('revealBtn').hidden = !(S && S.config.hideLastMin > 0 && !S.revealed);
+  renderLinks();
+  renderJudge();
+  renderCaps();
+  renderRescueQ();
+  relaySos();
+  if (S) {
+    const cur = $('msgTo').value;
+    const opts = '<option value="all">全員（ハンターも含む）</option><option value="runners">逃げる人全員（ハンター以外）</option><option value="free">逃走中のチームだけ</option><option value="caught">確保中のチームだけ</option><option value="pick">チームを選ぶ（複数可）</option><option value="hunters">ハンターだけ</option>'
+      + '<optgroup label="1チームだけ">' + S.teams.map((t,i) => `<option value="t${i}">${esc(t.name)}だけ</option>`).join('') + '</optgroup>';
+    if ($('msgTo').innerHTML !== opts) { $('msgTo').innerHTML = opts; $('msgTo').value = [...$('msgTo').options].some(o => o.value === cur) ? cur : 'all'; }
+    const checked = new Set([...$('msgTeams').querySelectorAll('input:checked')].map(x => x.value));
+    const th = S.teams.map((t,i) => `<label><input type="checkbox" value="${i}"${checked.has(String(i)) ? ' checked' : ''}><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}</label>`).join('');
+    if ($('msgTeams').dataset.k !== S.teams.map(t => t.name).join('|')) { $('msgTeams').innerHTML = th; $('msgTeams').dataset.k = S.teams.map(t => t.name).join('|'); }
+    $('msgTeams').hidden = $('msgTo').value !== 'pick';
+  }
+  if (!setDirty) loadSettings();
+  if (editing || !S) { if (!S) $('admBody').innerHTML = ''; return; }
+  $('admBody').innerHTML = S.teams.map((t,i) => `<tr><td><input type="text" data-i="${i}" data-k="name" value="${esc(t.name)}" aria-label="チーム名" maxlength="20"></td><td class="st">${statusChip(S, t, e)}</td><td><div class="mini"><button data-a="cap" data-i="${i}"${t.caught ? ' disabled' : ''}>確保</button><button data-a="rev" data-i="${i}"${t.caught ? '' : ' disabled'}>復活</button></div></td><td><div class="rv">${t.caught ? esc(t.revive || '（一覧が空です）') : '–'}</div>${t.caught ? `<div class="rv" style="margin-top:4px">救出：${esc(t.rpose || '—')}</div><div class="mini" style="margin-top:4px"><button data-a="re" data-i="${i}">別の復活ミッション</button><button data-a="rp" data-i="${i}">別の救出ミッション</button></div>` : ''}</td><td><div class="rc">${revChip(S, t, e, LOCS['t' + i]?.e)}</div><div class="rv" style="margin:4px 0">間隔 ${esc(t.revEvery)}分</div><div class="mini"><button data-a="rv-" data-i="${i}">−5分</button><button data-a="rv+" data-i="${i}">+5分</button><button data-a="rvNow" data-i="${i}">今すぐ公開</button><button data-a="rvSkip" data-i="${i}">次回スキップ</button></div></td><td><div class="rv" style="color:var(--ink);font-weight:700">残り ${esc(t.rides)}枚</div><div class="rv" style="margin:2px 0 4px">乗車 ${esc(t.ridesUsed)}回</div><div class="mini"><button data-a="ride" data-i="${i}"${t.rides > 0 ? '' : ' disabled'}>乗車を記録</button><button data-a="r+" data-i="${i}">+1枚</button><button data-a="r-" data-i="${i}"${t.rides > 0 ? '' : ' disabled'}>−1枚</button></div></td><td><div class="mini"><button data-a="b" data-v="100" data-i="${i}">+100</button><button data-a="b" data-v="200" data-i="${i}">+200</button><button data-a="b" data-v="300" data-i="${i}">+300</button><button data-a="b" data-v="-100" data-i="${i}">−100</button></div></td></tr>`).join('');
+  labelCells();
+}
+function labelCells(){ for (const c of document.querySelectorAll('.stack td')) { const i = [...c.parentNode.children].indexOf(c); c.dataset.l = c.closest('table').rows[0].cells[i].textContent; } }
+function renderLinks(){
+  const n = S ? S.teams.length : 0, base = location.href.split('#')[0];
+  const items = [['ハンター用', base + '#hunter'], ['結果発表（プロジェクター用）', base + '#result'], ...Array.from({length:n}, (_,i) => [S.teams[i].name, base + '#team-' + (i+1) + (KEYS && KEYS['t' + i] ? '-' + KEYS['t' + i] : '')])];
+  const html = items.map(([l,u]) => `<li><span style="min-width:9em">${esc(l)}</span><code>${esc(u)}</code><button data-copy="${esc(u)}">コピー</button></li>`).join('');
+  if ($('links').innerHTML !== html) $('links').innerHTML = html;
+}
+$('links').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-copy]'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'コピーしました'; } catch (e) { b.textContent = '手動でコピーしてください'; }
+  setTimeout(() => b.textContent = 'コピー', 1500);
+});
+
+// 本部の操作：変更前の状態を1つだけ残しておき、「取り消す」で戻せるようにする
+async function op(mutate, logText, quiet){
+  $('opErr').textContent = '';
+  let text = '';
+  try {
+    await store.tx(G => {
+      const prev = JSON.stringify(Object.assign({}, G, {undo:null, undoLabel:''}));
+      if (mutate(G) === false) throw NOOP;
+      text = typeof logText === 'function' ? logText(G) : (logText || '');
+      G.undo = prev; G.undoLabel = text || '設定・名前の変更';
+    });
+    if (text && !quiet) await store.log(text);
+    return true;
+  } catch (err) { if (err !== NOOP) $('opErr').textContent = '保存できませんでした：' + (err.code || err.message); return false; }
+}
+$('undoBtn').onclick = async () => {
+  let label = '';
+  try {
+    await store.tx(G => {
+      if (!G.undo) throw NOOP;
+      label = G.undoLabel;
+      const P = norm(JSON.parse(G.undo));
+      Object.keys(G).forEach(k => delete G[k]);
+      Object.assign(G, P, {undo:null, undoLabel:''});
+    });
+    await store.log('取り消し：' + label);
+  } catch (err) { if (err !== NOOP) $('opErr').textContent = '取り消せませんでした：' + (err.code || err.message); }
+};
+
+readMode();
+window.addEventListener('hashchange', readMode);
+if (DEMO) { $('banner').hidden = false; $('banner').textContent = 'デモモード：Firebaseの設定がまだなので、データはこのブラウザの中だけに保存されます。URLの最後に #hunter #result や、本部パネルの「チーム別ページのURL」を付けると、それぞれの画面を試せます。'; }
+
+store.onAuth(u => {
+  USER = u;
+  $('loginForm').hidden = !!u; $('panel').hidden = !u;
+  $('who').textContent = u ? 'ログイン中：' + u.email : '';
+  if (unLocs) { unLocs(); unLocs = null; }
+  if (unH) { unH(); unH = null; HLOGS = []; }
+  if (unCaps) { unCaps(); unCaps = null; CAPS = []; capsReady = false; }
+  if (unSos) { unSos(); unSos = null; SOS = {}; }
+  if (unRes) { unRes(); unRes = null; RES = []; resReady = false; }
+  LOCS = {}; locErr = ''; KEYS = null;
+  syncAccess(); renderAdmin(); render();
+});
+$('loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('loginErr').textContent = '';
+  try { await store.login($('email').value.trim(), $('pw').value); }
+  catch (err) { $('loginErr').textContent = 'ログインできませんでした（' + (err.code || err.message) + '）'; }
+});
+$('logoutBtn').onclick = () => store.logout();
+$('hLogin').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('hErr').textContent = '';
+  try { await store.login($('hEmail').value.trim(), $('hPw').value); }
+  catch (err) { $('hErr').textContent = 'ログインできませんでした（' + (err.code || err.message) + '）'; }
+});
+$('hLogout').onclick = () => store.logout();
+$('clearLocs').onclick = async () => {
+  try { await store.clearLocs(); await store.log('位置情報と確保の写真をすべて消去しました'); $('opErr').textContent = '位置情報と確保の写真を消去しました'; }
+  catch (err) { $('opErr').textContent = '消去できませんでした：' + (err.code || err.message); }
+};
+$('initBtn').onclick = async () => { try { await store.create(); } catch (err) { $('opErr').textContent = '作成できませんでした：' + (err.code || err.message); } };
+
+$('startBtn').onclick = () => {
+  let label = '';
+  op(G => {
+    const e = elapsedOf(G); if (e >= gameMs(G)) return false;
+    if (G.running) { settle(G, e); G.base = e; G.running = false; label = 'ゲームを一時停止しました'; }
+    else { G.startAt = Date.now(); G.running = true; label = e > 0 ? 'ゲームを再開しました' : 'ゲーム開始！'; }
+  }, () => label);
+};
+const shift = d => op(G => { const e = elapsedOf(G); settle(G, e); const ne = Math.min(gameMs(G), Math.max(0, e + d)); G.base = ne; G.startAt = Date.now(); G.teams.forEach(t => { t.since = ne; if (t.safeUntil > e) t.safeUntil = Math.max(ne, t.safeUntil + (ne - e)); }); }, () => '残り時間を' + (d > 0 ? '1分減らしました' : '1分増やしました'), true);
+$('minus').onclick = () => shift(60000);
+$('plus').onclick = () => shift(-60000);
+const hunt = d => op(G => { if (G.hunters + d < 0) return false; G.hunters += d; }, G => 'ハンターが' + G.hunters + '人になりました');
+$('hUp').onclick = () => hunt(1);
+$('hDown').onclick = () => hunt(-1);
+$('revealBtn').onclick = () => op(G => { G.revealed = true; }, '順位を公開しました');
+$('resetBtn').onclick = () => $('dlg').classList.add('show');
+$('no').onclick = () => $('dlg').classList.remove('show');
+$('yes').onclick = async () => { $('dlg').classList.remove('show'); try { await store.reset(S ? S.config : null); } catch (err) { $('opErr').textContent = 'リセットできませんでした：' + (err.code || err.message); } };
+$('msgTo').onchange = () => { $('msgTeams').hidden = $('msgTo').value !== 'pick'; };
+$('msgBtn').onclick = async () => {
+  const v = $('msgIn').value.trim(); if (!v) return;
+  const to = $('msgTo').value, alert = $('msgAlert').checked;
+  let extra = {by:'honbu', to, alert};
+  if (to === 'free' || to === 'caught' || to === 'pick') {
+    const tl = to === 'pick' ? [...$('msgTeams').querySelectorAll('input:checked')].map(x => +x.value)
+      : S.teams.map((t, i) => ({t, i})).filter(x => to === 'caught' ? x.t.caught : !x.t.caught).map(x => x.i);
+    if (!tl.length) { $('opErr').textContent = to === 'pick' ? '送るチームを選んでください' : to === 'caught' ? '今、確保中のチームはありません' : '今、逃走中のチームはありません'; return; }
+    extra = {by:'honbu', to:'teams', tl, alert};
+    if (to !== 'pick') extra.tlabel = to === 'caught' ? '確保中のチーム' : '逃走中のチーム';
+  }
+  try {
+    if (to === 'hunters') await store.hlog(v, {by:'honbu', alert});
+    else await store.log(v, extra);
+    $('msgIn').value = ''; $('msgAlert').checked = false;
+    if (to === 'pick') $('msgTeams').querySelectorAll('input:checked').forEach(x => { x.checked = false; });
+    $('opErr').textContent = '送信しました（' + (to === 'pick' ? extra.tl.map(i => S.teams[i].name).join('・') : $('msgTo').selectedOptions[0].textContent) + 'あて）';
+  } catch (err) { $('opErr').textContent = '送れませんでした：' + (err.code || err.message); }
+};
+
+$('admBody').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i, a = b.dataset.a, v = +b.dataset.v;
+  let blocked = '';
+  op(G => {
+    const t = G.teams[i], e = elapsedOf(G);
+    if (!t) return false;
+    if (a === 'cap') {
+      if (t.caught) return false;
+      if (e < t.safeUntil) { blocked = t.name + 'は保護中のため、まだ確保できません'; return false; }
+      captureTeam(G, t, e);
+    } else if (a === 'rev') {
+      if (!t.caught) return false;
+      if (e < t.lockUntil) { blocked = t.name + 'はあと' + fmt(t.lockUntil - e) + 'は復活できません（確保' + t.caughtCount + '回目の最低確保時間）'; return false; }
+      reviveTeam(G, t, e);
+    } else if (a === 're') {
+      if (!t.caught) return false; pickRevive(G, t);
+    } else if (a === 'rp') {
+      const P = (G.config.poses || []).filter(x => x.trim() && x !== t.rpose);
+      if (!t.caught || !P.length) return false; t.rpose = P[Math.floor(Math.random() * P.length)];
+    } else if (a === 'b') { t.bonus += v; }
+    else if (a === 'rv-' || a === 'rv+') {
+      const n = Math.max(5, Math.min(120, t.revEvery + (a === 'rv+' ? 5 : -5)));
+      if (n === t.revEvery) return false;
+      const d = dueMoment(t, e); if (d != null) t.revAnchor = d;
+      t.revEvery = n;
+    } else if (a === 'rvNow') { t.revAnchor = e; }
+    else if (a === 'ride') { if (t.rides <= 0) { blocked = t.name + 'は乗車券が残っていません'; return false; } t.rides--; t.ridesUsed++; }
+    else if (a === 'r+') {
+      if (G.config.maxRides > 0 && t.rides + t.ridesUsed >= G.config.maxRides) { blocked = t.name + 'は乗車の上限（' + G.config.maxRides + '回）に達しているので、これ以上増やせません'; return false; }
+      t.rides++;
+    } else if (a === 'r-') { if (t.rides <= 0) return false; t.rides--; }
+    else if (a === 'rvSkip') { t.revAnchor = nextMoment(t, e) + revMs(t); }
+    else return false;
+  }, G => { const t = G.teams[i];
+    return a === 'cap' ? t.name + 'を確保！' : a === 'rev' ? t.name + 'が復活！' + (G.config.protectMin ? '（' + G.config.protectMin + '分間は確保されません）' : '')
+      : a === 'b' ? t.name + '：ミッション ' + (v > 0 ? '+' : '') + v + 'pt' : a === 're' ? t.name + 'の復活ミッションを変更' : a === 'rp' ? t.name + 'の救出ミッションを変更'
+      : a === 'rv-' ? t.name + 'の位置公開が' + t.revEvery + '分ごとになりました（回数が増えます）' : a === 'rv+' ? t.name + 'の位置公開が' + t.revEvery + '分ごとになりました（回数が減ります）'
+      : a === 'rvNow' ? t.name + 'の位置を臨時公開！' : a === 'rvSkip' ? t.name + 'は次の位置公開が免除されました'
+      : a === 'r+' ? t.name + 'が乗車券を1枚獲得！（残り' + t.rides + '枚）' : a === 'r-' ? t.name + 'の乗車券が1枚減りました（残り' + t.rides + '枚）'
+      : a === 'ride' ? t.name + 'の乗車を記録（残り' + t.rides + '枚）' : ''; }, a === 're' || a === 'rp' || a === 'ride')
+  .then(() => { if (blocked) $('opErr').textContent = blocked; });
+});
+$('admBody').addEventListener('focusin', ev => { editing = ev.target.tagName === 'INPUT'; });
+$('admBody').addEventListener('focusout', ev => { if (ev.target.tagName === 'INPUT') { editing = false; setTimeout(renderAdmin, 0); } });
+$('admBody').addEventListener('change', ev => {
+  const el = ev.target; if (el.dataset.k !== 'name') return;
+  const i = +el.dataset.i, val = el.value.trim().slice(0, 20);
+  if (val) op(G => { if (!G.teams[i] || G.teams[i].name === val) return false; G.teams[i].name = val; }, 'チーム名の変更', true);
+});
+
+// ---- ゲームの設定 ----
+function missionRow(m){
+  const num = (f, label, v, min, max) => `<label>${label}<input type="number" data-f="${f}" min="${min}" max="${max}" value="${esc(v ?? 0)}"></label>`;
+  const chk = (f, label, v) => `<label class="chk"><input type="checkbox" data-f="${f}"${v ? ' checked' : ''}>${label}</label>`;
+  return `<div class="mcard">
+    <div class="mline">${num('t', '開始（分）', m.t, 0, 300)}${num('d', '制限時間（分）', m.d, 1, 120)}<button type="button" data-del style="align-self:end">このミッションを削除</button><input type="hidden" data-f="id" value="${esc(m.id || '')}"></div>
+    <div class="mline wide"><label>名前<input type="text" data-f="n" value="${esc(m.n)}" maxlength="30"></label><label>内容<input type="text" data-f="x" value="${esc(m.x)}" maxlength="120"></label><span></span></div>
+    <div class="mline"><span class="tag" style="color:var(--matsu)">成功</span>${num('sPts', 'ポイント', m.sPts, -2000, 2000)}${num('sRides', '乗車券（枚）', m.sRides, 0, 5)}${num('sRev', '公開間隔を延ばす（分）', m.sRev, 0, 60)}${chk('sSkip', '次の位置公開を免除', m.sSkip)}<label>早い順ボーナス（例：600,500,400）<input type="text" data-f="rank" value="${esc((m.rank || []).join(','))}" maxlength="60"></label></div>
+    <div class="mline"><span class="tag" style="color:var(--shu)">失敗</span>${num('fPts', 'ポイント（減点はマイナス）', m.fPts, -2000, 2000)}${num('fRev', '公開間隔を縮める（分）', m.fRev, 0, 60)}${chk('fNow', '位置を臨時公開', m.fNow)}</div>
+    <div class="mline"><span class="tag">目的地</span><label>場所の名前（発動中だけ地図に表示。謎の答えは入れない）<input type="text" data-f="gName" value="${esc(m.gName)}" maxlength="30"></label><label>座標（Googleマップで場所を長押しして出る「35.00, 135.76」か、GoogleマップのURLを貼り付け）<input type="text" data-f="gPos" value="${m.gLat != null && m.gLng != null ? esc(m.gLat + ', ' + m.gLng) : ''}" maxlength="300"></label></div>
+    <div class="mline"><span class="tag">全体</span>${num('need', '成功チーム数の条件（0でなし）', m.need, 0, 12)}${num('gHunters', '届かなければハンター+（人）', m.gHunters, 0, 10)}<label>補足（自由記入）<input type="text" data-f="r" value="${esc(m.r)}" maxlength="60"></label></div>
+  </div>`;
+}
+function loadSettings(){
+  const C = S ? S.config : DEFAULT_CONFIG;
+  $('cGame').value = C.gameMin; $('cRate').value = C.rate; $('cProt').value = C.protectMin; $('cHide').value = C.hideLastMin;
+  $('cTeams').value = S ? S.teams.length : 8; $('cTeams').disabled = !!(S && (S.running || S.base > 0));
+  $('cRevMin').value = C.revealMin; $('cGrace').value = C.graceMin;
+  $('cRides').value = C.initRides; $('cRideMax').value = C.maxRides;
+  $('mBody').innerHTML = C.missions.map(missionRow).join('');
+  $('cRev').value = (C.revives || []).join('\n'); $('cRev2').value = (C.revives2 || []).join('\n'); $('cRev3').value = (C.revives3 || []).join('\n'); $('cPoses').value = (C.poses || []).join('\n');
+  [$('cLock1').value, $('cLock2').value, $('cLock3').value] = (C.reviveLock || [0, 3, 5]).map(String);
+  $('cAuto').value = C.autoReviveMin; $('cResPts').value = C.rescuePts; $('cResLock').value = C.rescueLockMin; $('cResCool').value = C.rescueCoolMin;
+  labelCells();
+}
+$('setForm').addEventListener('input', () => { setDirty = true; });
+$('mAdd').onclick = () => { $('mBody').insertAdjacentHTML('beforeend', missionRow({t:0, d:10, n:'', x:'', r:''})); setDirty = true; };
+$('mBody').addEventListener('click', ev => { if (ev.target.closest('[data-del]')) { ev.target.closest('.mcard').remove(); setDirty = true; } });
+$('cancelSet').onclick = () => { setDirty = false; $('setErr').textContent = ''; loadSettings(); };
+$('saveSet').onclick = async () => {
+  $('setErr').textContent = '';
+  const num = (id, lo, hi) => { const v = Number($(id).value); if (!Number.isFinite(v) || v < lo || v > hi) throw new Error($(id).parentNode.firstChild.textContent.trim() + 'は' + lo + '〜' + hi + 'の数で入力してください'); return Math.round(v); };
+  let cfg, teamsN;
+  const lines = id => $(id).value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 60);
+  try {
+    cfg = {gameMin:num('cGame',10,240), rate:num('cRate',0,1000), protectMin:num('cProt',0,30), hideLastMin:num('cHide',0,60),
+      revealMin:num('cRevMin',5,120), graceMin:num('cGrace',1,15),
+      initRides:num('cRides',0,20), maxRides:num('cRideMax',0,50),
+      missions:[...$('mBody').querySelectorAll('.mcard')].map(c => {
+        const el = f => c.querySelector(`[data-f="${f}"]`), g = f => el(f).value, n = (f, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+g(f) || 0)));
+        const pos = g('gPos').trim(), ll = pos ? parseCoords(pos) : null;
+        if (pos && !ll) throw new Error('「' + (g('n').trim() || '名前のないミッション') + '」の目的地の座標を読み取れませんでした。Googleマップで場所を長押しして出る数字（例：35.0037, 135.7690）を貼り付けてください');
+        return {id:g('id') || newMid(), t:n('t', 0, 300), d:Math.max(1, n('d', 1, 120)), n:g('n').trim(), x:g('x').trim(), r:g('r').trim(),
+          gName:g('gName').trim(), gLat:ll ? ll[0] : null, gLng:ll ? ll[1] : null,
+          sPts:n('sPts', -2000, 2000), sRides:n('sRides', 0, 5), sRev:n('sRev', 0, 60), sSkip:el('sSkip').checked,
+          rank:g('rank').split(/[,、\s]+/).map(v => Math.round(+v)).filter(v => Number.isFinite(v) && v !== 0).slice(0, 12),
+          fPts:n('fPts', -2000, 2000), fRev:n('fRev', 0, 60), fNow:el('fNow').checked, need:n('need', 0, 12), gHunters:n('gHunters', 0, 10)};
+      })
+        .filter(m => m.n).sort((a,b) => a.t - b.t),
+      revives:lines('cRev'), revives2:lines('cRev2'), revives3:lines('cRev3'), poses:lines('cPoses'),
+      reviveLock:[num('cLock1', 0, 30), num('cLock2', 0, 30), num('cLock3', 0, 30)], autoReviveMin:num('cAuto', 0, 60),
+      rescuePts:num('cResPts', 0, 2000), rescueLockMin:num('cResLock', 0, 30), rescueCoolMin:num('cResCool', 0, 120)};
+    teamsN = num('cTeams', 2, 12);
+  } catch (err) { $('setErr').textContent = err.message; return; }
+  await op(G => {
+    const e = elapsedOf(G);
+    settle(G, e);
+    G.config = cfg;
+    if (G.running) { G.base = Math.min(e, gameMs(G)); G.startAt = Date.now(); }
+    if (!G.running && G.base === 0) {
+      while (G.teams.length < teamsN) G.teams.push(newTeam(G.teams.length));
+      G.teams.length = teamsN;
+      // 開始前なら、全チームの公開間隔を新しい初期値にそろえる
+      G.teams.forEach(t => { t.revEvery = cfg.revealMin; t.revAnchor = cfg.revealMin * 60000; t.rides = cfg.initRides; t.ridesUsed = 0; });
+    }
+  }, 'ゲームの設定を変更しました');
+  if (!$('opErr').textContent) { setDirty = false; loadSettings(); $('setErr').textContent = '保存しました'; }
+};
+
+store.onGame(g => { S = norm(g); fxFromChange(S); setSync(DEMO ? 'デモモード' : 'リアルタイム更新中', false); render(); renderAdmin(); syncAccess(); if (MODE === 'result') drawResult(); });
+store.onLogs(l => { LOGS = l; if (!logsReady) { LOGS.forEach(x => seenMsgs.add(msgKey(x))); logsReady = true; } renderFeed(); });
+setInterval(render, 500);
+</script>
+<style>
+/* ===== 逃走中風のテーマ（黒・赤いデジタル表示・警告のしま模様）。ここを消すと元の見た目に戻ります ===== */
+:root{color-scheme:dark;--bg:#07080a;--ink:#eef1f4;--mute:#8c949f;--line:#262b33;--card:#111419;--shu:#ff2a3a;--shu2:#2a0b10;--matsu:#22e39a;--gold:#ffc83d;--digi:"Orbitron","Zen Kaku Gothic New",system-ui,sans-serif;--head:"Dela Gothic One","Zen Kaku Gothic New",system-ui,sans-serif}
+body{background:var(--bg) radial-gradient(1200px 600px at 50% -10%,#1a0d10,transparent 70%) no-repeat;background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+h1,h2{font-family:var(--head);font-weight:400;letter-spacing:.02em}
+h2{display:flex;align-items:center;gap:12px}
+h2::before{content:"";width:6px;align-self:stretch;min-height:1em;background:var(--shu);box-shadow:0 0 12px var(--shu);flex:none}
+button{border-radius:4px;background:#161a20;border-color:#2c323b}
+button:hover:not(:disabled){border-color:#56606c}
+.primary{background:var(--shu);border-color:var(--shu);box-shadow:0 0 16px rgba(255,42,58,.35)}
+/* 上部バー */
+.sbar{background:rgba(5,6,8,.92);backdrop-filter:blur(6px);border-bottom:1px solid #2a0b10}
+.sbar .rt{font-family:var(--digi);color:var(--shu);text-shadow:0 0 10px rgba(255,42,58,.7);letter-spacing:.04em}
+.sbar .rt.low{color:#fff;text-shadow:0 0 12px var(--shu),0 0 24px var(--shu);animation:pulse 1s ease-in-out infinite}
+.sbar .ch{background:#13171d;border:1px solid #262b33;border-radius:3px}
+.sbar .ch b{font-family:var(--digi);color:var(--gold)}
+.sbar.alarm{background:repeating-linear-gradient(135deg,#c9101f 0 18px,#7a0610 18px 36px)}
+@keyframes pulse{50%{opacity:.55}}
+/* ヒーロー：残り時間 */
+.hero{position:relative;background:linear-gradient(rgba(255,42,58,.07) 1px,transparent 1px) 0 0/100% 28px,linear-gradient(90deg,rgba(255,42,58,.07) 1px,transparent 1px) 0 0/28px 100%,radial-gradient(ellipse at 30% 60%,#1c070b,#050608 70%);border-bottom:0;padding-bottom:calc(clamp(24px,4vw,56px) + 14px);overflow:hidden}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:14px;background:repeating-linear-gradient(135deg,#ffc83d 0 16px,#0b0c0e 16px 32px)}
+.top h1{font-size:clamp(28px,4vw,46px);text-shadow:0 0 18px rgba(255,42,58,.45)}
+.top h1::after{content:"LIVE";display:inline-block;vertical-align:middle;margin-left:12px;font:700 12px/1 var(--digi);letter-spacing:.15em;color:#fff;background:var(--shu);padding:5px 8px 4px;border-radius:2px;animation:pulse 1.6s ease-in-out infinite}
+.tag{font-family:var(--digi);font-size:12px;letter-spacing:.06em;color:#7d8692}
+.lbl{letter-spacing:.12em;color:#8c949f}
+.hero .big{font-family:var(--digi);font-weight:900;letter-spacing:.02em;color:var(--shu);text-shadow:0 0 18px rgba(255,42,58,.75),0 0 60px rgba(255,42,58,.35)}
+.hero .big{font-size:clamp(64px,13vw,168px)}
+.hero .big.low{color:#fff;text-shadow:0 0 14px var(--shu),0 0 40px var(--shu),0 0 90px var(--shu);animation:pulse 1s ease-in-out infinite}
+.state{border-radius:2px;background:#13171d;border:1px solid #2c323b;font-weight:700;letter-spacing:.08em}
+.state.run{background:var(--shu);border-color:var(--shu);box-shadow:0 0 14px rgba(255,42,58,.6)}
+.stat{border-top:1px solid #2a0b10}.stat b{font-family:var(--digi);color:var(--gold);text-shadow:0 0 12px rgba(255,200,61,.35)}
+.now{background:#0e1014;border:1px solid #2a0b10;border-left:4px solid var(--shu);border-radius:2px}
+.bar{height:8px;background:#14171c;border-radius:0}
+.bar i{background:linear-gradient(90deg,#7a0610,var(--shu));box-shadow:0 0 12px var(--shu)}
+.ticks{font-family:var(--digi);font-size:11px;color:#6d7580}
+/* 帯と区切り */
+.band{position:relative;z-index:2}
+.alt{background:#0b0d11}
+.mine{background:#0b0d11;border-bottom:1px solid #1d2129}
+.admin{border-top:6px solid var(--matsu)}
+/* 自分のチーム */
+.mystat{font-family:var(--head);font-weight:400}
+.revive{border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,42,58,.2),0 0 24px rgba(255,42,58,.15)}
+/* 順位 */
+.row{border-radius:4px;background:#0f1216}
+.row:first-child{border-color:var(--gold);box-shadow:0 0 18px rgba(255,200,61,.18)}
+.pos{font-family:var(--digi);font-weight:900;font-size:24px;color:#6d7580}
+.row:first-child .pos{color:var(--gold);text-shadow:0 0 10px rgba(255,200,61,.6)}
+.pt b{font-family:var(--digi);color:var(--gold)}
+.chip,.cs,.badge,.rchip{border-radius:2px;letter-spacing:.04em}
+.chip{background:transparent;color:var(--matsu);border:1px solid var(--matsu);box-shadow:0 0 8px rgba(34,227,154,.25)}
+.chip.caught{background:var(--shu);color:#fff;border-color:var(--shu);box-shadow:0 0 10px rgba(255,42,58,.5)}
+.chip.safe{background:transparent;color:var(--gold);border-color:var(--gold)}
+.row.caught{background:repeating-linear-gradient(135deg,#1c070b 0 12px,#140508 12px 24px)}
+.meter{border-radius:0}.meter i{background:var(--shu);box-shadow:0 0 8px var(--shu)}
+/* 速報・ミッション表・ルール・カード類 */
+.feed li,.rule,.loclist li,.rlist li,.capform,.msgbox,.judge,.mcard,.hl li,.locbox,.dlist li,.caplist li,.jrow,.undo{border-radius:4px}
+.feed li{background:#0f1216}
+.feed li:first-child{border-color:var(--shu);box-shadow:0 0 16px rgba(255,42,58,.18)}
+.feed .tm{font-family:var(--digi);font-size:14px}
+.t{font-family:var(--digi);color:var(--ink)}
+.sched li.on .t{color:var(--shu);text-shadow:0 0 10px rgba(255,42,58,.6)}
+.sched li.on{background:linear-gradient(90deg,rgba(255,42,58,.16),transparent)}
+.badge.on{box-shadow:0 0 10px rgba(255,42,58,.6)}
+.rule{background:#0f1216}
+.rule.warn{border-color:var(--shu);background:linear-gradient(#0f1216,#0f1216) padding-box,repeating-linear-gradient(135deg,#ffc83d 0 10px,#0b0c0e 10px 20px) border-box;border:3px solid transparent}
+.hl .hn{font-family:var(--head);font-weight:400}
+/* 地図：暗い地図を少し明るくして道を読みやすくする（目印やピンはそのままの色） */
+#map,#pmap{background:#0b0d11;border-color:#262b33;border-radius:4px}
+#map .leaflet-tile-pane,#pmap .leaflet-tile-pane{filter:brightness(1.15) contrast(1.05)}
+.leaflet-bar a,.leaflet-bar a:hover{background:#161a20;color:#eef1f4;border-color:#2c323b}
+.leaflet-control-attribution{background:rgba(7,8,10,.8)!important;color:#8c949f}.leaflet-control-attribution a{color:#c9ced6}
+/* 警報 */
+.alert{background:rgba(0,0,0,.8)}
+.alert>div{border-radius:4px;background:#0b0c0e;border:3px solid transparent;background:linear-gradient(#140507,#140507) padding-box,repeating-linear-gradient(135deg,#ffc83d 0 14px,#0b0c0e 14px 28px) border-box;box-shadow:0 0 60px rgba(255,42,58,.45)}
+.alert .al{font-family:var(--digi);letter-spacing:.2em;color:var(--gold)}
+.alert h3{font-family:var(--head);font-weight:400}
+.alert .acd{font-family:var(--digi);color:var(--shu);text-shadow:0 0 16px rgba(255,42,58,.8)}
+.alert button{background:var(--shu);color:#fff;border-radius:2px}
+/* 全画面エフェクトの文字 */
+.fx .big,.fx-capture .stamp{font-family:var(--head);font-weight:400}
+@media (prefers-reduced-motion:reduce){body::before{display:none}}
+</style>
+</body>
+</html>
